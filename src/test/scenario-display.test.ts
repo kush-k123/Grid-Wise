@@ -42,3 +42,41 @@ describe("Active diagram scenarios", () => {
     expect(scenarioDisplay(flow, scenario("Generator outage", "0")).disabled).toBe(0);
   });
 });
+const ring: IllustrativeFlow = {
+  source: [0, 0],
+  sourceFeature: undefined,
+  homes: [],
+  paths: Array.from({ length: 12 }, (_, i) => {
+    const a = (i * Math.PI) / 6;
+    return { id: String(i), points: [[0, 0], [100 * Math.cos(a), 100 * Math.sin(a)]] as [number, number][] };
+  }),
+};
+const scoped = (type: string, scope: string, extra: Record<string, string> = {}): WorkspaceEntry => ({
+  id: "s",
+  kind: "scenario",
+  name: "Test",
+  fields: { type, intensity: "25", cityId: "1", scope, ...extra },
+});
+describe("Scenario scope and duration", () => {
+  it.each([
+    ["north side", ["8", "9", "10"]],
+    ["South", ["2", "3", "4"]],
+    ["west", ["5", "6", "7"]],
+    ["northeast", ["0", "10", "11"]],
+    ["", ["0", "1", "11"]],
+  ])("outage with scope %s removes the nearest paths", (scope, expected) => {
+    const kept = scenarioDisplay(ring, scoped("Generator outage", scope)).flow.paths.map((p) => p.id);
+    const removed = ring.paths.map((p) => p.id).filter((id) => !kept.includes(id)).sort((a, b) => Number(a) - Number(b));
+    expect(removed).toEqual(expected);
+  });
+  it("solar with a scope reverses only the paths in that region", () => {
+    const paths = scenarioDisplay(ring, scoped("Increased solar generation", "west")).flow.paths;
+    const reversed = paths.filter((p, i) => p.points[0]?.[0] === ring.paths[i]?.points.at(-1)?.[0] && p.points[0]?.[1] === ring.paths[i]?.points.at(-1)?.[1]);
+    expect(reversed.map((p) => p.id).sort((a, b) => Number(a) - Number(b))).toEqual(["5", "6", "7"]);
+  });
+  it("duration is reported as a label only", () => {
+    const description = scenarioDisplay(ring, scoped("Generator outage", "west", { duration: "6" })).description;
+    expect(description).toContain("6 h");
+    expect(description).toContain("label only");
+  });
+});

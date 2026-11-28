@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, memo, useMemo, useRef, useState } from "react";
 import { ClientOnly } from "@tanstack/react-router";
 import { ExternalLink, Layers, Minus, Plus, RotateCcw, Play, Pause, Zap, FlaskConical, MapPin, X, Network } from "lucide-react";
 import { EntryDialog } from "./entry-dialog";
@@ -24,6 +24,57 @@ import {
   providerSources,
 } from "@/data/power-network";
 const CityMapScene = lazy(() => import("./city-map-scene"));
+const BaseLayers = memo(function BaseLayers({
+  features,
+  paths,
+  showRoads,
+}: {
+  features: CityFeature[];
+  paths: Map<string, string>;
+  showRoads: boolean;
+}) {
+  return (
+    <>
+      {features
+        .filter((f) => f.kind === "water" || f.kind === "park")
+        .map((f) => (
+          <path
+            key={f.id}
+            d={`${paths.get(f.id) ?? ""} Z`}
+            className={f.kind === "water" ? "map-water" : "map-park"}
+          />
+        ))}
+      {showRoads &&
+        features
+          .filter((f) => f.kind === "road")
+          .map((f) => <path key={f.id} d={paths.get(f.id) ?? ""} className="map-road" />)}
+    </>
+  );
+});
+
+const BuildingLayer = memo(function BuildingLayer({
+  buildings,
+  paths,
+  onSelect,
+}: {
+  buildings: CityFeature[];
+  paths: Map<string, string>;
+  onSelect: (feature: CityFeature) => void;
+}) {
+  return (
+    <>
+      {buildings.map((f) => (
+        <path
+          key={f.id}
+          d={`${paths.get(f.id) ?? ""} Z`}
+          className="map-building"
+          onClick={() => onSelect(f)}
+        />
+      ))}
+    </>
+  );
+});
+
 export function CityMap({ initial3D = false }: { initial3D?: boolean }) {
   const { dataset } = useCity();
   if (!dataset) return null;
@@ -50,8 +101,8 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
     roads: true,
     power: true,
   });
-  const powers = dataset.features.filter((f) => f.kind === "power");
-  const buildings = dataset.features.filter((f) => f.kind === "building");
+  const powers = useMemo(() => dataset.features.filter((f) => f.kind === "power"), [dataset]);
+  const buildings = useMemo(() => dataset.features.filter((f) => f.kind === "building"), [dataset]);
   const operators = mappedOperators(dataset.features);
   const providers = cityProviderOptions(dataset);
   const chosenProvider = providers.find((provider) => `mapped:${provider.name}` === providerChoice);
@@ -70,13 +121,37 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
     flow.sourceFeature?.tags["operator"] ||
     flow.sourceFeature?.name ||
     "Provider connection";
-  const path = (f: CityFeature) =>
-    f.points
-      .map((p, i) => {
-        const [x, y] = projectPoint(p, dataset.center);
-        return `${i === 0 ? "M" : "L"}${x} ${y}`;
-      })
-      .join(" ");
+  const paths = useMemo(() => {
+    const toPath = (f: CityFeature) =>
+      f.points
+        .map((p, i) => {
+          const [x, y] = projectPoint(p, dataset.center);
+          return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+        })
+        .join(" ");
+    return new Map(dataset.features.map((f) => [f.id, toPath(f)] as const));
+  }, [dataset]);
+  const path = (f: CityFeature) => paths.get(f.id) ?? "";
+  const flowLayer = useMemo(() => {
+    if (!layers["power"]) return null;
+    return (
+      <g className="map-flow-layer">
+        {flow.paths.map((p) => {
+          const d = p.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+          return (
+            <g key={p.id}>
+              <path className="map-flow" d={d} />
+              <path
+                className="map-flow-pulse"
+                style={{ animationDuration: `${2 / (flow.animationSpeed || 1)}s` }}
+                d={d}
+              />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }, [flow, layers]);
   return (
     <>
       <div className="grid-map-heading">
@@ -134,46 +209,20 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
               }}
             >
               <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
-                {dataset.features
-                  .filter((f) => f.kind === "water" || f.kind === "park")
-                  .map((f) => (
-                    <path
-                      key={f.id}
-                      d={`${path(f)} Z`}
-                      className={f.kind === "water" ? "map-water" : "map-park"}
-                    />
-                  ))}
-                {layers["roads"] &&
-                  dataset.features
-                    .filter((f) => f.kind === "road")
-                    .map((f) => <path key={f.id} d={path(f)} className="map-road" />)}
-                {layers["power"] && <g className="map-flow-layer">
-                  {flow.paths.map((p) => (
-                    <g key={p.id}>
+                <BaseLayers features={dataset.features} paths={paths} showRoads={!!layers["roads"]} />
+                {flowLayer}
+                {layers["buildings"] && (
+                  <>
+                    <BuildingLayer buildings={buildings} paths={paths} onSelect={setSelected} />
+                    {selected?.kind === "building" && (
                       <path
-                        className="map-flow"
-                        d={p.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ")}
+                        d={`${path(selected)} Z`}
+                        className="map-building map-feature-selected"
+                        pointerEvents="none"
                       />
-                      <path
-                        className="map-flow-pulse"
-                        style={{ animationDuration: `${2 / (flow.animationSpeed || 1)}s` }}
-                        d={p.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ")}
-                      />
-                    </g>
-                  ))}</g>}
-                {layers["buildings"] &&
-                  buildings.map((f) => (
-                    <path
-                      key={f.id}
-                      d={`${path(f)} Z`}
-                      className={`map-building ${selected?.id === f.id ? "map-feature-selected" : ""}`}
-                      role="button" tabIndex={0} aria-label={`Inspect ${f.name}`}
-                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(f); } }}
-                      onClick={() => setSelected(f)}
-                    >
-                      <title>{f.name}</title>
-                    </path>
-                  ))}
+                    )}
+                  </>
+                )}
                 {layers["power"] &&
                   powers.map((f) => {
                     if (f.points.length > 1)
@@ -182,6 +231,15 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                           key={f.id}
                           d={path(f)}
                           className={`map-power ${selected?.id === f.id ? "map-feature-selected" : ""}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Inspect ${f.name}`}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelected(f);
+                            }
+                          }}
                           onClick={() => setSelected(f)}
                         >
                           <title>{f.name}</title>
@@ -197,6 +255,15 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                         cy={y}
                         r="8"
                         className={`map-power-node ${selected?.id === f.id ? "map-feature-selected" : ""}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Inspect ${f.name}`}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelected(f);
+                          }
+                        }}
                         onClick={() => setSelected(f)}
                       >
                         <title>{f.name}</title>
