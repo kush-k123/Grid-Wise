@@ -26,11 +26,19 @@ export const specLookupSchema = z.object({
 
 export type SpecLookup = z.infer<typeof specLookupSchema>;
 
+export const ratedPowerSourceSchema = z.enum([
+  "photo-analysis",
+  "energy-star-catalog",
+  "model-reference-ai",
+  "unknown",
+]);
+
 export const identificationSchema = z.object({
   category: z.string().max(200).nullable(),
   manufacturer: z.string().max(200).nullable(),
   model: z.string().max(200).nullable(),
   ratedPowerW: z.number().finite().min(0).nullable(),
+  ratedPowerSource: ratedPowerSourceSchema.default("unknown"),
   annualEnergyKwh: z.number().finite().min(0).nullable(),
   voltageV: z.number().finite().min(0).nullable(),
   confidence: z.enum(["high", "medium", "low"]),
