@@ -1,14 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, LogOut } from "lucide-react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "./auth-store";
 
 export function AccountPanel() {
-  const { user, profile, saveDisplayName, signOut } = useAuth();
+  const { profile, saveDisplayName } = useAuth();
   const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
   const [saving, setSaving] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     setDisplayName(profile?.displayName ?? "");
@@ -27,21 +26,11 @@ export function AccountPanel() {
     }
   }
 
-  async function handleSignOut() {
-    setSigningOut(true);
-    try {
-      await signOut();
-    } catch {
-      toast.error("Sign-out did not complete. Please try again.");
-      setSigningOut(false);
-    }
-  }
-
   return (
     <div className="space-y-6">
       <div className="analysis-metric">
-        <span>Signed in as</span>
-        <strong className="max-w-[65%] break-words text-right">{user?.email ?? "Your account"}</strong>
+        <span>Workspace</span>
+        <strong className="max-w-[65%] break-words text-right">Local</strong>
       </div>
       <form onSubmit={submit} className="space-y-3">
         <label htmlFor="account-display-name" className="block text-xs">
@@ -59,12 +48,9 @@ export function AccountPanel() {
           <Check />{saving ? "Saving…" : "Save display name"}
         </Button>
       </form>
-      <p className="text-xs text-muted-foreground leading-6 border-y border-border py-4">
-        Appliances and your display name sync across signed-in sessions and devices. Timers, usage history, goals, and other workspace entries remain session-only.
+      <p className="text-xs text-muted-foreground leading-6 border-t border-border pt-4">
+        Your display name and appliances are stored in this browser. Timers, usage history, goals, and other workspace entries remain session-only.
       </p>
-      <Button type="button" variant="outline" onClick={() => void handleSignOut()} disabled={signingOut}>
-        <LogOut />{signingOut ? "Signing out…" : "Sign out"}
-      </Button>
     </div>
   );
 }

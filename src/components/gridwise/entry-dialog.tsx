@@ -112,21 +112,58 @@ export function EntryDialog({
     setPresetChoice("custom");
     setFields((current) => {
       const next: Record<string, string> = { ...current };
+      const priorModel = current["model"]?.trim().toLowerCase();
+      const scannedModel = result.model?.trim().toLowerCase();
+      const priorManufacturer = current["manufacturer"]?.trim().toLowerCase();
+      const scannedManufacturer = result.manufacturer?.trim().toLowerCase();
+      const changedModel = Boolean(
+        priorModel &&
+        scannedModel &&
+        (priorModel !== scannedModel ||
+          (priorManufacturer && scannedManufacturer && priorManufacturer !== scannedManufacturer)),
+      );
+      if (changedModel) {
+        for (const key of [
+          "power",
+          "voltage",
+          "annualEnergyKwh",
+          "usage",
+          "usageBasis",
+          "usageFrequency",
+          "usageTimesPerPeriod",
+          "usageHoursPerUse",
+          "ratedPowerSource",
+        ]) {
+          delete next[key];
+        }
+      }
       delete next["presetId"];
       if (result.category) next["category"] = result.category;
       if (result.manufacturer) next["manufacturer"] = result.manufacturer;
       if (result.model) next["model"] = result.model;
-      if (result.ratedPowerW !== null) next["power"] = String(result.ratedPowerW);
+      if (result.ratedPowerW !== null) {
+        next["power"] = String(result.ratedPowerW);
+        next["ratedPowerSource"] = result.ratedPowerSource;
+      }
       if (result.voltageV !== null) next["voltage"] = String(result.voltageV);
       next["annualEnergyKwh"] = annual === null ? "" : String(annual);
       if (annual === null) {
-        if (next["usageBasis"]?.startsWith("Annual catalog or photo rating")) {
+        if (
+          /^Annual (?:catalog or photo|ENERGY STAR|photo|model recall)/i.test(
+            next["usageBasis"] ?? "",
+          )
+        ) {
           next["usage"] = "";
           next["usageBasis"] = "";
         }
       } else {
         next["usage"] = (annual / 12).toFixed(1);
-        next["usageBasis"] = "Annual catalog or photo rating divided by 12; not measured usage";
+        next["usageBasis"] =
+          result.annualEnergySource === "model-reference-ai"
+            ? "Annual model recall divided by 12; unverified and not your household use"
+            : result.annualEnergySource === "energy-star-catalog"
+              ? "Annual ENERGY STAR rating divided by 12; not your household use"
+              : "Annual photo rating divided by 12; not measured household use";
       }
       next["identificationConfidence"] = result.confidence;
       next["identificationEvidence"] = result.evidence ?? "";
@@ -183,7 +220,7 @@ export function EntryDialog({
           </DialogTitle>
           <DialogDescription>
             {kind === "appliance"
-              ? "Add a photo to fill this in for you, choose a device preset, or enter your own details. Appliances are saved to your account."
+              ? "Add a photo to fill this in for you, choose a device preset, or enter your own details. Appliances are saved in this browser."
               : "Enter your own details. Entries stay in this session only."}
           </DialogDescription>
         </DialogHeader>

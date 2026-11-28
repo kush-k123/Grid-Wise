@@ -70,6 +70,7 @@ describe("Appliance monthly usage estimates", () => {
       applianceMonthlyKwh(
         appliance({
           usage: "30",
+          power: "1000",
           usageFrequency: "daily",
           usageTimesPerPeriod: "1",
           usageHoursPerUse: "1",
@@ -91,7 +92,21 @@ describe("Appliance monthly usage estimates", () => {
     expect(energy?.source).toBe("usage-pattern");
   });
 
-  it("needs usage only when power is present but no household pattern exists", () => {
+  it("recalculates a saved usage pattern when the rated wattage changes", () => {
+    const energy = applianceMonthlyKwh(
+      appliance({
+        power: "2000",
+        usage: "30.42",
+        usageFrequency: "daily",
+        usageTimesPerPeriod: "1",
+        usageHoursPerUse: "1",
+      }),
+    );
+    expect(energy?.kwh).toBeCloseTo(60.8333, 3);
+    expect(energy?.source).toBe("usage-pattern");
+  });
+
+  it("needs a usage pattern until the user has saved one", () => {
     expect(applianceNeedsUsage(appliance({ power: "1000" }))).toBe(true);
     expect(applianceNeedsUsage(appliance({ power: "1000", usage: "10" }))).toBe(false);
     expect(
@@ -99,7 +114,7 @@ describe("Appliance monthly usage estimates", () => {
         appliance({ power: "1000", usage: "10", usageBasis: "Annual catalog or photo rating" }),
       ),
     ).toBe(true);
-    expect(applianceNeedsUsage(appliance({}))).toBe(false);
+    expect(applianceNeedsUsage(appliance({}))).toBe(true);
   });
 
   it("suggests a full-day pattern for always-on appliances", () => {

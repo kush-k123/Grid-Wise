@@ -1,6 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
-import type { User } from "@supabase/supabase-js";
 import {
   createContext,
   useCallback,
@@ -9,87 +6,37 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import {
-  getMyProfile,
-  updateMyDisplayName,
-  type AccountProfile,
-} from "@/lib/account.functions";
+
+export type LocalProfile = { id: "local"; displayName: string };
 
 type AuthContextValue = {
-  user: User | null;
-  profile: AccountProfile | null;
-  loading: boolean;
+  user: null;
+  profile: LocalProfile | null;
+  loading: false;
   saveDisplayName: (displayName: string) => Promise<void>;
-  signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const DISPLAY_NAME_KEY = "gridwise:display-name:v1";
 
+/** Local-only identity. The workspace does not require or create an account. */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<AccountProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [displayName, setDisplayName] = useState("");
 
   useEffect(() => {
-    let active = true;
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      if (!active) return;
-      setUser(session?.user ?? null);
-      setLoading(false);
-      if (event === "SIGNED_OUT") setProfile(null);
-      router.invalidate();
-      if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
-    });
-
-    void supabase.auth.getUser().then(({ data: result }) => {
-      if (!active) return;
-      setUser(result.user);
-      setLoading(false);
-    });
-
-    return () => {
-      active = false;
-      data.subscription.unsubscribe();
-    };
-  }, [queryClient, router]);
-
-  useEffect(() => {
-    if (!user) {
-      setProfile(null);
-      return;
-    }
-    let active = true;
-    void getMyProfile()
-      .then((savedProfile) => {
-        if (active) setProfile(savedProfile);
-      })
-      .catch(() => {
-        if (active) setProfile(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user]);
-
-  const saveDisplayName = useCallback(async (displayName: string) => {
-    const saved = await updateMyDisplayName({ data: { displayName } });
-    setProfile(saved);
+    setDisplayName(window.localStorage.getItem(DISPLAY_NAME_KEY) ?? "");
   }, []);
 
-  const signOut = useCallback(async () => {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
-    await router.navigate({ to: "/auth", search: { redirect: "/consumer" }, replace: true });
-  }, [queryClient, router]);
+  const saveDisplayName = useCallback(async (value: string) => {
+    const cleanName = value.trim().slice(0, 80);
+    window.localStorage.setItem(DISPLAY_NAME_KEY, cleanName);
+    setDisplayName(cleanName);
+  }, []);
+
+  const profile = displayName ? { id: "local" as const, displayName } : null;
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, saveDisplayName, signOut }}>
+    <AuthContext.Provider value={{ user: null, profile, loading: false, saveDisplayName }}>
       {children}
     </AuthContext.Provider>
   );

@@ -53,7 +53,6 @@ export function Brand() {
   );
 }
 export function SiteHeader() {
-  const { user, loading } = useAuth();
   return (
     <header className="site-header">
       <nav className="site-nav">
@@ -67,15 +66,9 @@ export function SiteHeader() {
           <Link to="/about">About</Link>
         </div>
         <Button asChild variant="heroOutline" className="nav-cta">
-          {user ? (
-            <Link to="/consumer/appliances">
-              My appliances <ArrowRight />
-            </Link>
-          ) : (
-            <Link to="/auth" search={{ redirect: "/consumer" }}>
-              {loading ? "Account" : "Sign in"} <ArrowRight />
-            </Link>
-          )}
+          <Link to="/consumer/appliances">
+            My appliances <ArrowRight />
+          </Link>
         </Button>
       </nav>
     </header>
@@ -121,7 +114,7 @@ export function AppShell({
   const [dialog, setDialog] = useState<"profile" | "notifications" | null>(null);
   const engineer = mode === "engineer";
   const { dataset } = useCity();
-  const { user, profile } = useAuth();
+  const { profile } = useAuth();
   return (
     <div className={`app-shell ${engineer ? "dark grid-shell" : ""}`}>
       <aside className="app-sidebar">
@@ -174,9 +167,9 @@ export function AppShell({
             <div className="household-name">
               {engineer
                 ? (dataset?.city.name ?? "Your grid")
-                : (profile?.displayName || user?.email || "Your household")}
+                : (profile?.displayName || "Your household")}
               <small className="block text-muted-foreground text-[9px] mt-1">
-                {engineer ? "Session workspace" : "Appliances saved to your account"}
+                {engineer ? "Session workspace" : "Browser-local workspace"}
               </small>
             </div>
             <Button
@@ -222,7 +215,7 @@ export function AppShell({
               {dialog === "profile"
                 ? engineer
                   ? "Your grid workspace"
-                  : "Manage your display name, saved appliances, and sign-in session."
+                  : "Manage your display name and local appliance workspace."
                 : "No notifications yet"}
             </DialogDescription>
           </DialogHeader>

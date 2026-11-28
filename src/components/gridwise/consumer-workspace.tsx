@@ -37,6 +37,7 @@ import {
   applianceMonthlyKwh,
   applianceNeedsUsage,
   energySourceLabel,
+  energySourceSummary,
   formatKwh,
   totalMonthlyKwh,
   type ApplianceEnergy,
@@ -86,14 +87,14 @@ export function ConsumerOverview() {
           <Metric
             label="Appliances"
             value={appliancesLoading ? "—" : String(appliances.length)}
-            foot="Saved to your account"
+            foot="Saved in this browser"
             icon={ScanLine}
           />
           <Metric
             label="Estimated monthly"
             value={formatKwh(monthlyTotal)}
             unit="kWh"
-            foot="From your usage patterns"
+            foot={energySourceSummary(appliances)}
             icon={Zap}
           />
           <Metric
@@ -151,7 +152,7 @@ export function AppliancePage() {
       <div className="page-content">
         <PageHeading
           title="My appliances"
-          description="Keep track of the appliances in your home. Your inventory is saved to your account."
+          description="Keep track of the appliances in your home. Your inventory is saved in this browser."
           action={
             <Button onClick={() => setDialog("new")} disabled={appliancesLoading}>
               <Plus />
@@ -174,13 +175,13 @@ export function AppliancePage() {
           <EmptyState
             icon={ScanLine}
             title="Loading your appliances"
-            description="Retrieving the inventory saved to your account."
+            description="Retrieving the inventory saved in this browser."
           />
         ) : appliances.length === 0 ? (
           <EmptyState
             icon={ScanLine}
             title="No appliances yet"
-            description="Add an appliance with its name and any details you have. It will be available when you sign in on another device."
+            description="Add an appliance with its name and any details you have. It will remain available in this browser."
             action={
               <Button onClick={() => setDialog("new")}>
                 <Plus />
@@ -282,6 +283,7 @@ export function AppliancePage() {
 export function BreakdownPage() {
   const { state } = useWorkspace();
   const [add, setAdd] = useState(false);
+  const [editing, setEditing] = useState<WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const appliances = state.entries.filter((e) => e.kind === "appliance");
   const rows = appliances
@@ -292,17 +294,12 @@ export function BreakdownPage() {
     .sort((a, b) => b.energy.kwh - a.energy.kwh);
   const missing = appliances.filter((appliance) => applianceMonthlyKwh(appliance) === null);
   const total = rows.reduce((sum, row) => sum + row.energy.kwh, 0);
-  const latest = [...state.entries]
-    .reverse()
-    .find((entry) => entry.kind === "usage" && Number(entry.fields["consumption"]) > 0);
-  const latestKwh = latest ? Number(latest.fields["consumption"]) : null;
-
   return (
     <AppShell mode="consumer" title="Energy Breakdown">
       <div className="page-content">
         <PageHeading
           title="Energy breakdown"
-          description="Monthly kWh estimated from each appliance's rated power and the usage pattern you entered."
+          description="Monthly appliance estimates from your use patterns, catalog ratings, or values you entered. These are estimates, not meter readings."
           action={
             <Button onClick={() => setAdd(true)}>
               <Plus />
@@ -329,7 +326,7 @@ export function BreakdownPage() {
                 label="Estimated monthly"
                 value={formatKwh(total)}
                 unit="kWh"
-                foot="From your usage patterns"
+                foot={energySourceSummary(appliances)}
                 icon={Zap}
               />
               <Metric
@@ -339,10 +336,9 @@ export function BreakdownPage() {
                 icon={ScanLine}
               />
               <Metric
-                label="Latest record"
-                value={latestKwh === null ? "—" : String(latestKwh)}
-                unit="kWh"
-                foot={latest?.name ?? "No usage records"}
+                label="Needs an estimate"
+                value={String(missing.length)}
+                foot="Add rated power or monthly use"
                 icon={Activity}
               />
             </div>
@@ -433,8 +429,8 @@ export function BreakdownPage() {
             {missing.length > 0 && (
               <section className="panel mb-7">
                 <PanelTitle
-                  title="Usage not set"
-                  description="Add a usage pattern to include these appliances in the breakdown."
+                  title="Estimate needed"
+                  description="Add rated power first, then enter how often and how long you use the appliance."
                 />
                 <div className="divide-y divide-border">
                   {missing.map((appliance) => (
@@ -450,27 +446,19 @@ export function BreakdownPage() {
                             : "Rated power missing"}
                         </p>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => setCheckin(appliance)}>
-                        <Clock3 />
-                        Set usage
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          appliance.fields["power"] ? setCheckin(appliance) : setEditing(appliance)
+                        }
+                      >
+                        {appliance.fields["power"] ? <Clock3 /> : <ScanLine />}
+                        {appliance.fields["power"] ? "Set usage" : "Add rated power"}
                       </Button>
                     </div>
                   ))}
                 </div>
-              </section>
-            )}
-            {latestKwh !== null && latest && (
-              <section className="panel">
-                <PanelTitle
-                  title="Compared with your latest record"
-                  description={`${latest.name} · ${latestKwh} kWh`}
-                />
-                <p className="text-xs leading-6 text-muted-foreground">
-                  Your appliance estimates add up to {formatKwh(total)} kWh/month. That is{" "}
-                  {total > latestKwh ? "higher" : "lower"} than your latest recorded {latestKwh}{" "}
-                  kWh. A record can cover a different period, so treat this as a rough comparison
-                  only.
-                </p>
               </section>
             )}
           </>
@@ -485,6 +473,16 @@ export function BreakdownPage() {
           }}
         />
       )}
+      {editing && (
+        <EntryDialog
+          kind="appliance"
+          entry={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(entry) => {
+            if (applianceNeedsUsage(entry)) setCheckin(entry);
+          }}
+        />
+      )}
       {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
     </AppShell>
   );
@@ -493,6 +491,7 @@ export function BreakdownPage() {
 export function SavingsPage() {
   const { state, saveEntry } = useWorkspace();
   const [add, setAdd] = useState(false);
+  const [editing, setEditing] = useState<WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const appliances = state.entries.filter((e) => e.kind === "appliance");
@@ -545,8 +544,8 @@ export function SavingsPage() {
         ) : (
           <>
             <p className="mb-5 text-[11px] leading-5 text-muted-foreground">
-              Cost estimates use {rate.source}. Energy estimates come from rated power and the usage
-              patterns you entered, not measured readings.
+              Cost estimates use {rate.source}. {energySourceSummary(appliances)}. Savings are
+              illustrative estimates, not guaranteed bill reductions.
             </p>
             {suggestions.length === 0 ? (
               <EmptyState
@@ -614,8 +613,12 @@ export function SavingsPage() {
             {missing.length > 0 && (
               <section className="panel mt-7">
                 <PanelTitle
-                  title="Add usage for more ideas"
-                  description="These appliances have no monthly estimate yet."
+                  title={
+                    missing.some((appliance) => !appliance.fields["power"])
+                      ? "Complete appliance details"
+                      : "Add usage to unlock more ideas"
+                  }
+                  description="These appliances need rated power or a usage pattern before GridWise can estimate monthly energy."
                 />
                 <div className="divide-y divide-border">
                   {missing.map((appliance) => (
@@ -631,9 +634,15 @@ export function SavingsPage() {
                             : "Rated power missing"}
                         </p>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => setCheckin(appliance)}>
-                        <Clock3 />
-                        Set usage
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          appliance.fields["power"] ? setCheckin(appliance) : setEditing(appliance)
+                        }
+                      >
+                        {appliance.fields["power"] ? <Clock3 /> : <ScanLine />}
+                        {appliance.fields["power"] ? "Set usage" : "Add rated power"}
                       </Button>
                     </div>
                   ))}
@@ -647,6 +656,16 @@ export function SavingsPage() {
         <EntryDialog
           kind="appliance"
           onClose={() => setAdd(false)}
+          onSaved={(entry) => {
+            if (applianceNeedsUsage(entry)) setCheckin(entry);
+          }}
+        />
+      )}
+      {editing && (
+        <EntryDialog
+          kind="appliance"
+          entry={editing}
+          onClose={() => setEditing(null)}
           onSaved={(entry) => {
             if (applianceNeedsUsage(entry)) setCheckin(entry);
           }}
@@ -757,20 +776,14 @@ function GoalCard({
 
 export function GoalsPage() {
   const { state } = useWorkspace();
-  const [dialog, setDialog] = useState<"new" | WorkspaceEntry | null>(null);
+  const [dialog, setDialog] = useState<WorkspaceEntry | null>(null);
   const goals = state.entries.filter((e) => e.kind === "goal");
   return (
     <AppShell mode="consumer" title="Goals">
       <div className="page-content">
         <PageHeading
           title="Your goals"
-          description="Savings ideas you saved, plus any targets you added yourself."
-          action={
-            <Button variant="outline" onClick={() => setDialog("new")}>
-              <Plus />
-              Custom goal
-            </Button>
-          }
+          description="Track the savings opportunities you chose from the Savings tab."
         />
         {goals.length === 0 ? (
           <EmptyState
@@ -794,13 +807,7 @@ export function GoalsPage() {
           </div>
         )}
       </div>
-      {dialog && (
-        <EntryDialog
-          kind="goal"
-          {...(dialog === "new" ? {} : { entry: dialog })}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      {dialog && <EntryDialog kind="goal" entry={dialog} onClose={() => setDialog(null)} />}
     </AppShell>
   );
 }

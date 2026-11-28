@@ -16,12 +16,33 @@ import {
   type WorkspaceEntry,
   type WorkspaceState,
 } from "@/data/workspace";
-import {
-  deleteMyAppliance,
-  listMyAppliances,
-  saveMyAppliance,
-} from "@/lib/account.functions";
-import { useAuth } from "./auth-store";
+
+const APPLIANCES_KEY = "gridwise:appliances:v1";
+
+function readLocalAppliances(): WorkspaceEntry[] {
+  try {
+    const raw = window.localStorage.getItem(APPLIANCES_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (entry): entry is WorkspaceEntry =>
+        Boolean(entry) &&
+        typeof entry === "object" &&
+        entry.kind === "appliance" &&
+        typeof entry.id === "string" &&
+        typeof entry.name === "string" &&
+        Boolean(entry.fields) &&
+        typeof entry.fields === "object" &&
+        !Array.isArray(entry.fields),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAppliances(entries: WorkspaceEntry[]) {
+  window.localStorage.setItem(APPLIANCES_KEY, JSON.stringify(entries));
+}
 
 type WorkspaceContextValue = {
   state: WorkspaceState;
@@ -46,42 +67,29 @@ const WorkspaceContext = (contextStore.__gridwiseWorkspaceContext ??=
   createContext<WorkspaceContextValue>(null));
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  const userId = user?.id ?? null;
   const [state, dispatch] = useReducer(workspaceReducer, undefined, createWorkspaceState);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [usageState, usageDispatch] = useReducer(usageReducer, { timers: [], history: [] });
-  const [appliancesLoading, setAppliancesLoading] = useState(false);
+  const [appliancesLoading, setAppliancesLoading] = useState(true);
   const [applianceSaving, setApplianceSaving] = useState(false);
   const [applianceSyncError, setApplianceSyncError] = useState("");
   const [reloadIndex, setReloadIndex] = useState(0);
 
   useEffect(() => {
     let active = true;
-    dispatch({ type: "replaceAppliances", entries: [] });
     setApplianceSyncError("");
-    if (!userId) {
-      setAppliancesLoading(false);
-      return () => {
-        active = false;
-      };
-    }
-
     setAppliancesLoading(true);
-    void listMyAppliances()
-      .then((entries) => {
-        if (active) dispatch({ type: "replaceAppliances", entries });
-      })
-      .catch(() => {
-        if (active) setApplianceSyncError("Your saved appliances could not be loaded.");
-      })
-      .finally(() => {
-        if (active) setAppliancesLoading(false);
-      });
+    try {
+      dispatch({ type: "replaceAppliances", entries: readLocalAppliances() });
+    } catch {
+      if (active) setApplianceSyncError("Your saved appliances could not be loaded.");
+    } finally {
+      if (active) setAppliancesLoading(false);
+    }
     return () => {
       active = false;
     };
-  }, [userId, reloadIndex]);
+  }, [reloadIndex]);
 
   const saveEntry = useCallback(async (entry: WorkspaceEntry) => {
     if (entry.kind !== "appliance") {
@@ -91,12 +99,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setApplianceSaving(true);
     setApplianceSyncError("");
     try {
-      const saved = await saveMyAppliance({
-        data: { id: entry.id, name: entry.name, fields: entry.fields },
-      });
+      const entries = readLocalAppliances();
+      const saved = { ...entry, name: entry.name.trim() };
+      const updated = entries.some((candidate) => candidate.id === saved.id)
+        ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
+        : [...entries, saved];
+      writeLocalAppliances(updated);
       dispatch({ type: "save", entry: saved });
     } catch (error) {
-      setApplianceSyncError("This appliance could not be saved to your account.");
+      setApplianceSyncError("This appliance could not be saved in this browser.");
       throw error;
     } finally {
       setApplianceSaving(false);
@@ -109,9 +120,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setApplianceSaving(true);
       setApplianceSyncError("");
       try {
-        await deleteMyAppliance({ data: { id } });
+        writeLocalAppliances(readLocalAppliances().filter((candidate) => candidate.id !== id));
       } catch (error) {
-        setApplianceSyncError("This appliance could not be deleted from your account.");
+        setApplianceSyncError("This appliance could not be deleted from this browser.");
         throw error;
       } finally {
         setApplianceSaving(false);

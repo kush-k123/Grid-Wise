@@ -16,7 +16,7 @@ export type UsagePattern = {
 export type ApplianceEnergy = {
   kwh: number;
   basis: string;
-  source: "usage-pattern" | "catalog-estimate" | "entered";
+  source: "usage-pattern" | "catalog-estimate" | "model-estimate" | "entered";
 };
 
 export function isUsageFrequency(value: unknown): value is UsageFrequency {
@@ -89,38 +89,61 @@ export function usageFieldsFor(watts: number, pattern: UsagePattern): Record<str
  */
 export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | null {
   if (entry.kind !== "appliance") return null;
+
+  const pattern = usagePatternFromFields(entry.fields);
+  if (pattern) {
+    const watts = positiveNumber(entry.fields["power"]);
+    if (watts === null) return null;
+    const kwh = monthlyEnergyKwh(
+      watts,
+      pattern.frequency,
+      pattern.timesPerPeriod,
+      pattern.hoursPerUse,
+    );
+    if (kwh <= 0) return null;
+    return {
+      kwh,
+      basis: usageFieldsFor(watts, pattern)["usageBasis"] ?? "",
+      source: "usage-pattern",
+    };
+  }
+
   const stored = positiveNumber(entry.fields["usage"]);
   if (stored !== null) {
     const basis = entry.fields["usageBasis"]?.trim() ?? "";
-    const source = usagePatternFromFields(entry.fields)
-      ? "usage-pattern"
+    const source = /model recall/i.test(basis)
+      ? "model-estimate"
       : /catalog|photo|rating/i.test(basis)
         ? "catalog-estimate"
         : "entered";
     return { kwh: stored, basis: basis || "Monthly value you entered", source };
   }
-
-  const pattern = usagePatternFromFields(entry.fields);
-  const watts = positiveNumber(entry.fields["power"]);
-  if (!pattern || watts === null) return null;
-  const kwh = monthlyEnergyKwh(
-    watts,
-    pattern.frequency,
-    pattern.timesPerPeriod,
-    pattern.hoursPerUse,
-  );
-  if (kwh <= 0) return null;
-  return {
-    kwh,
-    basis: usageFieldsFor(watts, pattern)["usageBasis"] ?? "",
-    source: "usage-pattern",
-  };
+  return null;
 }
 
 export function energySourceLabel(source: ApplianceEnergy["source"]): string {
   if (source === "usage-pattern") return "From your usage pattern";
   if (source === "catalog-estimate") return "Catalog or photo estimate";
+  if (source === "model-estimate") return "AI model recall · unverified";
   return "Monthly value you entered";
+}
+
+export function energySourceSummary(entries: WorkspaceEntry[]): string {
+  const sources = new Set(
+    entries
+      .map(applianceMonthlyKwh)
+      .filter((energy): energy is ApplianceEnergy => energy !== null)
+      .map((energy) => energy.source),
+  );
+  const labels = [
+    sources.has("usage-pattern") ? "your usage patterns" : null,
+    sources.has("catalog-estimate") ? "catalog or photo ratings" : null,
+    sources.has("model-estimate") ? "unverified AI model recall" : null,
+    sources.has("entered") ? "values you entered" : null,
+  ].filter((label): label is string => label !== null);
+  if (labels.length === 0) return "No monthly estimates yet";
+  if (labels.length === 1) return `From ${labels[0]}`;
+  return `Includes ${labels.join(", ")}`;
 }
 
 export function totalMonthlyKwh(entries: WorkspaceEntry[]): number {
@@ -131,15 +154,16 @@ export function totalMonthlyKwh(entries: WorkspaceEntry[]): number {
 }
 
 /**
- * True when an appliance has power but still needs a usage pattern from the
- * user. A catalog or photo estimate does not count: the check-in asks for the
- * household's own pattern and replaces it.
+ * True when an appliance still needs a household usage pattern. A catalog or
+ * model estimate does not count as the user's own pattern.
  */
 export function applianceNeedsUsage(entry: WorkspaceEntry): boolean {
   if (entry.kind !== "appliance") return false;
-  if (positiveNumber(entry.fields["power"]) === null) return false;
   const energy = applianceMonthlyKwh(entry);
-  return energy === null || energy.source === "catalog-estimate";
+  if (usagePatternFromFields(entry.fields)) return false;
+  return (
+    energy === null || energy.source === "catalog-estimate" || energy.source === "model-estimate"
+  );
 }
 
 /**

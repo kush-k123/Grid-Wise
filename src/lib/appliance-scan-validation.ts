@@ -26,7 +26,7 @@ export const specLookupSchema = z.object({
 
 export type SpecLookup = z.infer<typeof specLookupSchema>;
 
-export const ratedPowerSourceSchema = z.enum([
+export const specValueSourceSchema = z.enum([
   "photo-analysis",
   "energy-star-catalog",
   "model-reference-ai",
@@ -38,9 +38,11 @@ export const identificationSchema = z.object({
   manufacturer: z.string().max(200).nullable(),
   model: z.string().max(200).nullable(),
   ratedPowerW: z.number().finite().min(0).nullable(),
-  ratedPowerSource: ratedPowerSourceSchema.default("unknown"),
+  ratedPowerSource: specValueSourceSchema.default("unknown"),
   annualEnergyKwh: z.number().finite().min(0).nullable(),
+  annualEnergySource: specValueSourceSchema.default("unknown"),
   voltageV: z.number().finite().min(0).nullable(),
+  voltageSource: specValueSourceSchema.default("unknown"),
   confidence: z.enum(["high", "medium", "low"]),
   evidence: z.string().max(2000).nullable(),
   catalogMatch: catalogMatchSchema.nullable().default(null),

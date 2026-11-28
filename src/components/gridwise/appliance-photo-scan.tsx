@@ -241,6 +241,29 @@ export function AppliancePhotoScan({
               "Show the whole appliance and its brand for the best result."}
           </p>
           <span className="badge good mt-2">{identification.confidence} confidence</span>
+          {identification.ratedPowerW !== null && (
+            <p className="mt-2 text-[11px] leading-5">
+              Rated power suggestion: {identification.ratedPowerW} W ·{" "}
+              {identification.ratedPowerSource === "energy-star-catalog"
+                ? "matched in the linked ENERGY STAR catalog"
+                : identification.ratedPowerSource === "photo-analysis"
+                  ? "suggested from photo analysis; confirm on the information sticker"
+                  : identification.ratedPowerSource === "model-reference-ai"
+                    ? "AI model recall only; no live source was checked. Confirm on the information sticker."
+                    : "source not confirmed; check the information sticker"}
+            </p>
+          )}
+          {(identification.annualEnergySource === "model-reference-ai" ||
+            identification.voltageSource === "model-reference-ai") && (
+            <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+              {identification.annualEnergySource === "model-reference-ai" &&
+                `Annual energy suggestion: ${identification.annualEnergyKwh} kWh/year. `}
+              {identification.voltageSource === "model-reference-ai" &&
+                `Voltage suggestion: ${identification.voltageV} V. `}
+              These are AI model recall only; no live source was checked. Verify them on the
+              information sticker.
+            </p>
+          )}
           {identification.catalogMatch ? (
             <div className="mt-2 text-[11px]">
               <p className="font-medium">{identification.catalogMatch.source}</p>
@@ -279,9 +302,9 @@ export function AppliancePhotoScan({
             </div>
           ) : (
             <p className="text-muted-foreground text-[11px] mt-2 leading-5">
-              {identification.ratedPowerW !== null
-                ? "No matching catalog record was found. The rated power is a model-based estimate — confirm it on the information sticker before relying on it."
-                : "No matching product record was found in the supported ENERGY STAR catalogs. Review the details before saving."}
+              No matching product record was found in the supported ENERGY STAR catalogs. A model
+              recall is not a live source lookup; verify suggested electrical values on the
+              information sticker before relying on them.
             </p>
           )}
         </div>

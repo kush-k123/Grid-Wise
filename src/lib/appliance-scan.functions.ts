@@ -13,15 +13,12 @@ import { findCatalogMatch } from "./energystar-catalog";
 
 export type { ApplianceIdentification, CatalogMatch } from "./appliance-scan-validation";
 
-const confidenceRank = (value: "high" | "medium" | "low") =>
-  value === "high" ? 2 : value === "medium" ? 1 : 0;
-
 /**
- * Text-only second pass for a readable make and model. The photo pass is
- * deliberately conservative about electrical values, so when a model number is
- * legible we ask for published specifications for that exact model.
+ * Text-only second pass for a readable make and model. This can recall model
+ * facts, but it has no live source access, so the UI must mark any result as
+ * unverified and must not raise the visual identification confidence.
  */
-async function lookupPublishedSpecs(
+async function recallSpecsFromModelKnowledge(
   manufacturer: string,
   model: string,
   category: string | null,
@@ -37,7 +34,7 @@ async function lookupPublishedSpecs(
           {
             role: "system",
             content:
-              "You provide published household-appliance specifications. You never guess or estimate.",
+              "You provide household-appliance specifications from model knowledge only. You cannot browse or check live sources. Never guess, never invent citations, and return null when you are not certain about this exact model number.",
           },
           {
             role: "user",
@@ -46,8 +43,8 @@ async function lookupPublishedSpecs(
               `Manufacturer: ${manufacturer}.`,
               `Model number: ${model}.`,
               "Return one JSON object with exactly these keys: ratedPowerW, annualEnergyKwh, voltageV, confidence, evidence.",
-              "Use only widely published specifications for this exact model number. If you do not confidently recognize the exact model, return null for all three numbers, confidence low, and a short evidence note.",
-              "Never estimate from the brand or appliance category alone. Numeric values must be JSON numbers, not strings.",
+              "Only provide a specification you confidently remember for this exact model number. This is not a live source lookup. If unsure, return null for that value and low confidence. Never estimate from the brand or appliance category alone, and do not claim that you searched the web or manufacturer pages.",
+              "evidence must say this is model-specific AI recall and briefly state what you recognize; do not invent a source URL. Numeric values must be JSON numbers, not strings.",
             ].join(" "),
           },
         ],
@@ -91,9 +88,9 @@ export const identifyAppliance = createServerFn({ method: "POST" })
                     "Identify the household appliance from this photo. A whole-appliance photo is valid: use its overall shape and visible logo to identify the appliance category and brand.",
                     "A close-up photo is not required. If the exact model is not clearly readable or confidently recognizable, return null for model instead of guessing.",
                     "Return one JSON object with exactly these keys: category, manufacturer, model, ratedPowerW, annualEnergyKwh, voltageV, confidence, evidence.",
-                    "Use null when a value is unknown. If the manufacturer and model number are clearly readable, you may use widely published manufacturer specifications for that exact model to fill ratedPowerW, annualEnergyKwh, and voltageV. Never derive those numbers from the appliance category, brand, or general appearance alone.",
-                    "Only fill electrical values from the image label or from published specifications for a readable exact model. confidence must be high, medium, or low and reflect how certain the identification is.",
-                    "evidence should briefly say what visible detail supports the identification and whether electrical values came from the label or from published model specifications, or be null.",
+                    "Use null when a value is unknown. In this image pass, fill electrical values only when clearly visible on the appliance label; do not infer them from category, brand, model number, or appearance. A separate server step may check an official catalog or use model-specific AI recall.",
+                    "confidence must be high, medium, or low and reflect how certain the visual identification is.",
+                    "evidence should briefly say what visible detail supports the identification, or be null.",
                     "Numeric electrical values must be JSON numbers, not strings. If this is not an appliance photo, return null for all details and low confidence.",
                   ].join(" "),
                 },
@@ -139,14 +136,36 @@ export const identifyAppliance = createServerFn({ method: "POST" })
       ...extracted,
       catalogMatch,
       annualEnergyKwh: catalogMatch?.annualEnergyKwh ?? extracted.annualEnergyKwh,
+      annualEnergySource:
+        catalogMatch && catalogMatch.annualEnergyKwh !== null
+          ? "energy-star-catalog"
+          : extracted.annualEnergyKwh !== null
+            ? "photo-analysis"
+            : "unknown",
       ratedPowerW: catalogMatch?.ratedPowerW ?? extracted.ratedPowerW,
+      ratedPowerSource:
+        catalogMatch && catalogMatch.ratedPowerW !== null
+          ? "energy-star-catalog"
+          : extracted.ratedPowerW !== null
+            ? "photo-analysis"
+            : "unknown",
       voltageV: catalogMatch?.voltageV ?? extracted.voltageV,
+      voltageSource:
+        catalogMatch && catalogMatch.voltageV !== null
+          ? "energy-star-catalog"
+          : extracted.voltageV !== null
+            ? "photo-analysis"
+            : "unknown",
     });
 
     // A readable model number is the strongest signal we have when neither the
     // photo nor the catalog supplied a wattage.
     if (merged.ratedPowerW === null && merged.manufacturer?.trim() && merged.model?.trim()) {
-      const specs = await lookupPublishedSpecs(merged.manufacturer, merged.model, merged.category);
+      const specs = await recallSpecsFromModelKnowledge(
+        merged.manufacturer,
+        merged.model,
+        merged.category,
+      );
       if (
         specs &&
         specs.confidence !== "low" &&
@@ -159,12 +178,20 @@ export const identifyAppliance = createServerFn({ method: "POST" })
         merged = identificationSchema.parse({
           ...merged,
           ratedPowerW: merged.ratedPowerW ?? specs.ratedPowerW,
+          ratedPowerSource:
+            merged.ratedPowerW === null && specs.ratedPowerW !== null
+              ? "model-reference-ai"
+              : merged.ratedPowerSource,
           annualEnergyKwh: merged.annualEnergyKwh ?? specs.annualEnergyKwh,
+          annualEnergySource:
+            merged.annualEnergyKwh === null && specs.annualEnergyKwh !== null
+              ? "model-reference-ai"
+              : merged.annualEnergySource,
           voltageV: merged.voltageV ?? specs.voltageV,
-          confidence:
-            confidenceRank(specs.confidence) > confidenceRank(merged.confidence)
-              ? specs.confidence
-              : merged.confidence,
+          voltageSource:
+            merged.voltageV === null && specs.voltageV !== null
+              ? "model-reference-ai"
+              : merged.voltageSource,
           evidence: evidence || null,
         });
       }
