@@ -1,0 +1,177 @@
+import { applianceCategories } from "./appliance-presets";
+
+export type EntryKind =
+  "appliance" | "usage" | "saving" | "goal" | "asset" | "connection" | "scenario" | "report";
+export type WorkspaceEntry = {
+  id: string;
+  kind: EntryKind;
+  name: string;
+  fields: Record<string, string>;
+};
+export type WorkspaceState = { entries: WorkspaceEntry[] };
+export type WorkspaceAction =
+  | { type: "save"; entry: WorkspaceEntry }
+  | { type: "remove"; id: string }
+  | { type: "replaceAppliances"; entries: WorkspaceEntry[] };
+export function createWorkspaceState(): WorkspaceState {
+  return { entries: [] };
+}
+export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
+  if (action.type === "replaceAppliances") {
+    return {
+      entries: [
+        ...state.entries.filter((entry) => entry.kind !== "appliance"),
+        ...action.entries.filter((entry) => entry.kind === "appliance"),
+      ],
+    };
+  }
+  if (action.type === "save") {
+    const entry = { ...action.entry, name: action.entry.name.trim() };
+    if (!entry.name) return state;
+    return {
+      entries: state.entries.some((e) => e.id === entry.id)
+        ? state.entries.map((e) => (e.id === entry.id ? entry : e))
+        : [...state.entries, entry],
+    };
+  }
+  return {
+    entries: state.entries.filter(
+      (e) =>
+        e.id !== action.id &&
+        !(
+          e.kind === "connection" &&
+          (e.fields["from"] === action.id || e.fields["to"] === action.id)
+        ),
+    ),
+  };
+}
+export type EntryField = {
+  key: string;
+  label: string;
+  type?: "number" | "textarea";
+  options?: string[];
+  unit?: string;
+  required?: boolean;
+};
+export type EntryDefinition = { label: string; plural: string; fields: EntryField[] };
+export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
+  appliance: {
+    label: "appliance",
+    plural: "appliances",
+    fields: [
+      {
+        key: "category",
+        label: "Category",
+        options: applianceCategories,
+      },
+      { key: "manufacturer", label: "Manufacturer" },
+      { key: "model", label: "Model" },
+      { key: "power", label: "Rated power (W)", type: "number" },
+      { key: "voltage", label: "Voltage (V)", type: "number" },
+      { key: "usage", label: "Monthly consumption (kWh)", type: "number" },
+      { key: "location", label: "Room" },
+    ],
+  },
+  usage: {
+    label: "usage record",
+    plural: "usage records",
+    fields: [
+      { key: "consumption", label: "Consumption (kWh)", type: "number", required: true },
+      { key: "bill", label: "Bill amount ($)", type: "number" },
+      { key: "notes", label: "Notes", type: "textarea" },
+    ],
+  },
+  saving: {
+    label: "savings opportunity",
+    plural: "savings opportunities",
+    fields: [
+      { key: "appliance", label: "Related appliance" },
+      { key: "amount", label: "Monthly savings estimate ($)", type: "number" },
+      { key: "difficulty", label: "Difficulty", options: ["Easy", "Moderate", "Advanced"] },
+      { key: "notes", label: "Notes", type: "textarea" },
+    ],
+  },
+  goal: {
+    label: "goal",
+    plural: "goals",
+    fields: [
+      { key: "target", label: "Target reduction (%)", type: "number" },
+      { key: "deadline", label: "Target date" },
+      { key: "notes", label: "Notes", type: "textarea" },
+    ],
+  },
+  asset: {
+    label: "grid asset",
+    plural: "grid assets",
+    fields: [
+      {
+        key: "type",
+        label: "Asset type",
+        options: [
+          "Generation",
+          "Substation",
+          "Transformer",
+          "Residential",
+          "Commercial",
+          "Industrial",
+          "Solar",
+          "Battery",
+          "Power line",
+          "Other",
+        ],
+        required: true,
+      },
+      { key: "capacity", label: "Rated capacity (include unit)" },
+      { key: "voltage", label: "Voltage (kV)", type: "number" },
+      { key: "load", label: "Load (include unit)" },
+      { key: "location", label: "Location" },
+      { key: "notes", label: "Notes", type: "textarea" },
+    ],
+  },
+  connection: {
+    label: "connection",
+    plural: "connections",
+    fields: [
+      { key: "from", label: "From asset", required: true },
+      { key: "to", label: "To asset", required: true },
+      { key: "voltage", label: "Voltage (kV)", type: "number" },
+    ],
+  },
+  scenario: {
+    label: "scenario",
+    plural: "scenarios",
+    fields: [
+      {
+        key: "type",
+        label: "Scenario type",
+        options: [
+          "Heat wave",
+          "Demand surge",
+          "Generator outage",
+          "Transformer overload",
+          "Increased EV adoption",
+          "Increased solar generation",
+          "Battery deployment",
+          "Transmission line outage",
+          "Other",
+        ],
+      },
+      { key: "scope", label: "Affected area" },
+      { key: "intensity", label: "Intensity (%)", type: "number" },
+      { key: "duration", label: "Duration (hours)", type: "number" },
+      { key: "notes", label: "Notes", type: "textarea" },
+    ],
+  },
+  report: {
+    label: "report",
+    plural: "reports",
+    fields: [
+      {
+        key: "type",
+        label: "Report type",
+        options: ["System overview", "Load analysis", "Asset assessment", "Other"],
+      },
+      { key: "notes", label: "Report notes", type: "textarea" },
+    ],
+  },
+};

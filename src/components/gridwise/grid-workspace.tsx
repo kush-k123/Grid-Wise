@@ -1,0 +1,432 @@
+import { lazy, Suspense, useState } from "react";
+import { ClientOnly } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  Box,
+  Cpu,
+  FileText,
+  Gauge,
+  Link2,
+  Minus,
+  Network,
+  Plus,
+  RotateCcw,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AppShell, PageHeading, PanelTitle } from "./shared";
+import { EntryDialog } from "./entry-dialog";
+import { EmptyState, EntriesList, EntryActions } from "./user-entries";
+import { useWorkspace } from "./workspace-store";
+import type { EntryKind, WorkspaceEntry } from "@/data/workspace";
+import { useCity } from "./city-store";
+import { CitySearch } from "./city-search";
+import { CityMap } from "./city-map";
+import { CityScenarios } from "./city-scenarios";
+const UserGridScene = lazy(() => import("./user-grid-scene"));
+export function EngineeringWorkspace({
+  type = "overview",
+}: {
+  type?: "overview" | "topology" | "power-flow" | "city";
+}) {
+  const { state } = useWorkspace();
+  const { dataset } = useCity();
+  const inCity = (e: WorkspaceEntry) =>
+    !dataset ? !e.fields["cityId"] : e.fields["cityId"] === String(dataset.city.id);
+  const assets = state.entries.filter((e) => e.kind === "asset" && inCity(e));
+  const connections = state.entries.filter((e) => e.kind === "connection" && inCity(e));
+  const [networkView, setNetworkView] = useState(type === "topology" ? "user" : "mapped");
+  const [dialog, setDialog] = useState<EntryKind | WorkspaceEntry | null>(null);
+  const [selected, setSelected] = useState<WorkspaceEntry | null>(null);
+  const [view, setView] = useState(type === "city" ? "3D" : "2D");
+  const [zoom, setZoom] = useState(1);
+  const title =
+    type === "city"
+      ? "City visualization"
+      : type === "topology"
+        ? "Network editor"
+        : type === "power-flow"
+          ? "Power flow"
+          : "Electricity map";
+  const position = (i: number) => ({ x: 160 + (i % 3) * 330, y: 210 + Math.floor(i / 3) * 180 });
+  const height = Math.max(650, Math.ceil(assets.length / 3) * 180 + 190);
+  return (
+    <AppShell mode="engineer" title={title}>
+      <div className="page-content pb-4">
+        <PageHeading
+          title={title}
+          description={
+            dataset
+              ? "Explore mapped connections or build your own network."
+              : "Choose a city to explore, or start with your own grid assets."
+          }
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                disabled={assets.length < 2}
+                onClick={() => setDialog("connection")}
+              >
+                <Link2 />
+                Add connection
+              </Button>
+              <Button onClick={() => setDialog("asset")}>
+                <Plus />
+                Add grid asset
+              </Button>
+            </div>
+          }
+        />
+        <CitySearch />
+        {dataset && (
+          <div className="flex flex-wrap gap-2 mt-4" role="group" aria-label="Network view">
+            <Button
+              variant={networkView === "mapped" ? "secondary" : "ghost"}
+              onClick={() => setNetworkView("mapped")}
+            >
+              <Network />
+              Mapped electricity network
+            </Button>
+            <Button
+              variant={networkView === "user" ? "secondary" : "ghost"}
+              onClick={() => setNetworkView("user")}
+            >
+              <Link2 />
+              Your network ({assets.length})
+            </Button>
+          </div>
+        )}
+      </div>
+      {dataset && networkView === "mapped" ? (
+        <CityMap key={`${dataset.loadedAt}-${type}`} initial3D={type === "city"} />
+      ) : (
+        <div className="workspace">
+          <section className="network-work network-grid">
+            {assets.length === 0 ? (
+              <div className="grid-empty-network">
+                <EmptyState
+                  icon={Network}
+                  title="Your grid is empty"
+                  description="Add a generator, substation, transformer, or another asset to get started."
+                  action={
+                    <Button onClick={() => setDialog("asset")}>
+                      <Plus />
+                      Add grid asset
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              <>
+                <div className="workspace-head">
+                  <div>
+                    <h1>Your network</h1>
+                    <p>
+                      {assets.length} assets · {connections.length} connections
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant={view === "2D" ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setView("2D")}
+                    >
+                      2D
+                    </Button>
+                    <Button
+                      variant={view === "3D" ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setView("3D")}
+                    >
+                      3D
+                    </Button>
+                  </div>
+                </div>
+                {view === "3D" ? (
+                  <ClientOnly
+                    fallback={<p className="p-10 text-muted-foreground">Loading view…</p>}
+                  >
+                    <Suspense
+                      fallback={<p className="p-10 text-muted-foreground">Loading view…</p>}
+                    >
+                      <UserGridScene
+                        assets={assets}
+                        connections={connections}
+                        onSelect={setSelected}
+                      />
+                    </Suspense>
+                  </ClientOnly>
+                ) : (
+                  <svg
+                    viewBox={`0 0 1050 ${height}`}
+                    className="network-svg"
+                    aria-label="Your grid assets"
+                  >
+                    <g
+                      transform={`translate(${525 - 525 * zoom} ${height / 2 - (height / 2) * zoom}) scale(${zoom})`}
+                    >
+                      {connections.map((c) => {
+                        const i = assets.findIndex((a) => a.id === c.fields["from"]);
+                        const j = assets.findIndex((a) => a.id === c.fields["to"]);
+                        if (i < 0 || j < 0) return null;
+                        const from = position(i);
+                        const to = position(j);
+                        return (
+                          <line
+                            key={c.id}
+                            x1={from.x}
+                            y1={from.y}
+                            x2={to.x}
+                            y2={to.y}
+                            className="network-line"
+                          />
+                        );
+                      })}
+                      {assets.map((a, i) => {
+                        const p = position(i);
+                        return (
+                          <g
+                            key={a.id}
+                            className="grid-node"
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Inspect ${a.name}`}
+                            transform={`translate(${p.x} ${p.y})`}
+                            onClick={() => setSelected(a)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") setSelected(a);
+                            }}
+                          >
+                            <rect
+                              x="-110"
+                              y="-25"
+                              width="220"
+                              height="100"
+                              fill="transparent"
+                              pointerEvents="all"
+                            />
+                            <circle className="node-ring" r="19" />
+                            <circle className="node-center" r="6" />
+                            <text textAnchor="middle" y="42" className="node-label">
+                              {a.name.length > 30 ? `${a.name.slice(0, 27)}…` : a.name}
+                            </text>
+                            <text textAnchor="middle" y="58" className="node-sub">
+                              {a.fields["type"]}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </g>
+                  </svg>
+                )}
+                <div className="network-controls">
+                  {view === "2D" && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        aria-label="Zoom in"
+                        title="Zoom in"
+                        onClick={() => setZoom((z) => Math.min(2, z + 0.2))}
+                      >
+                        <Plus />
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        aria-label="Zoom out"
+                        title="Zoom out"
+                        onClick={() => setZoom((z) => Math.max(0.5, z - 0.2))}
+                      >
+                        <Minus />
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        aria-label="Reset view"
+                        title="Reset view"
+                        onClick={() => setZoom(1)}
+                      >
+                        <RotateCcw />
+                      </Button>
+                    </>
+                  )}
+                  <span className="badge bg-card">{view}</span>
+                </div>
+              </>
+            )}
+          </section>
+          <aside className="analysis-panel">
+            <div>
+              <PanelTitle title="Your grid" />
+              {[
+                ["Assets", String(assets.length)],
+                ["Connections", String(connections.length)],
+              ].map(([label, value]) => (
+                <div className="analysis-metric" key={label}>
+                  <span>{label}</span>
+                  <strong>{value}</strong>
+                </div>
+              ))}
+              <p className="text-[10px] leading-6 text-muted-foreground mt-6">
+                No live measurements or electrical calculations.
+              </p>
+            </div>
+            <div className="analysis-block">
+              {selected && assets.some((a) => a.id === selected.id) ? (
+                <>
+                  <div className="flex justify-between items-center gap-2">
+                    <h2 className="break-words">
+                      {(assets.find((a) => a.id === selected.id) ?? selected).name}
+                    </h2>
+                    <EntryActions
+                      entry={assets.find((a) => a.id === selected.id) ?? selected}
+                      onEdit={setDialog}
+                    />
+                  </div>
+                  {Object.entries((assets.find((a) => a.id === selected.id) ?? selected).fields)
+                    .filter(([key, value]) => !["notes", "cityId", "cityName"].includes(key) && value)
+                    .map(([key, value]) => (
+                      <div className="analysis-metric" key={key}>
+                        <span className="capitalize">{key}</span>
+                        <strong className="break-words">{value}</strong>
+                      </div>
+                    ))}
+                </>
+              ) : (
+                <>
+                  <h2>Asset details</h2>
+                  <p className="text-xs text-muted-foreground leading-6">
+                    {assets.length === 0
+                      ? "No assets added."
+                      : "Select an asset to see its details."}
+                  </p>
+                </>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+      {type === "power-flow" && (
+        <div className="page-content">
+          <EmptyState
+            icon={Gauge}
+            title="No power-flow results"
+            description="Power-flow calculations aren’t connected. No sample results are shown."
+          />
+        </div>
+      )}
+      {dialog && (
+        <EntryDialog
+          kind={typeof dialog === "string" ? dialog : dialog.kind}
+          {...(typeof dialog === "string" ? {} : { entry: dialog })}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </AppShell>
+  );
+}
+export function AssetsPage() {
+  const { dataset } = useCity();
+  return (
+    <AppShell mode="engineer" title="Assets">
+      <div className="page-content">
+        <PageHeading
+          title="Grid assets"
+          description="Build your own inventory of grid infrastructure."
+        />
+        <CitySearch />
+        {dataset && (
+          <section className="mb-8">
+            <PanelTitle
+              title={`${dataset.city.name} · mapped power infrastructure`}
+              description="Read-only OpenStreetMap records; not a complete utility inventory."
+            />
+            {dataset.features.filter((f) => f.kind === "power").length ? (
+              <div className="space-y-3">
+                {dataset.features
+                  .filter((f) => f.kind === "power")
+                  .map((f) => (
+                    <article className="panel" key={f.id}>
+                      <h3 className="text-sm">{f.name}</h3>
+                      <p className="text-xs text-muted-foreground mt-2">
+                        {f.tags["power"]} ·{" "}
+                        {f.tags["voltage"]
+                          ? `${f.tags["voltage"]} V (mapped)`
+                          : "Voltage not mapped"}
+                      </p>
+                      <a
+                        className="text-xs text-primary inline-block mt-3"
+                        target="_blank"
+                        rel="noreferrer"
+                        href={`https://www.openstreetmap.org/${f.id}`}
+                      >
+                        View source ↗
+                      </a>
+                    </article>
+                  ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground py-6">
+                No power infrastructure is tagged in this mapped neighborhood. This does not mean
+                there is no grid.
+              </p>
+            )}
+          </section>
+        )}
+        <EntriesList
+          kind="asset"
+          icon={Cpu}
+          title="Your assets"
+          description="Generators, substations, transformers, storage and more."
+        />
+        <div className="mt-10">
+          <EntriesList
+            kind="connection"
+            icon={Link2}
+            title="Connections"
+            description="Connect the assets in your grid."
+          />
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+export function ReportsPage() {
+  return (
+    <AppShell mode="engineer" title="Reports">
+      <div className="page-content">
+        <PageHeading
+          title="Reports"
+          description="Keep your own engineering notes and assessments."
+        />
+        <CitySearch />
+        <EntriesList
+          kind="report"
+          icon={FileText}
+          title="Your reports"
+          description="No reports are generated automatically."
+        />
+      </div>
+    </AppShell>
+  );
+}
+export function ScenarioPage() {
+  return (
+    <AppShell mode="engineer" title="Scenario Testing">
+      <div className="page-content">
+        <PageHeading
+          title="Scenarios"
+          description="Record the scenarios you want to investigate."
+        />
+        <CitySearch />
+        <CityScenarios />
+        <EntriesList
+          kind="scenario"
+          icon={Gauge}
+          title="Your scenarios"
+          description="Simulation calculations aren’t connected. No sample results are shown."
+        />
+      </div>
+    </AppShell>
+  );
+}
