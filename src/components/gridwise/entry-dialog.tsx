@@ -9,7 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { applianceCategories, getAppliancePreset, getAppliancePresets } from "@/data/appliance-presets";
+import {
+  applianceCategories,
+  getAppliancePreset,
+  getAppliancePresets,
+} from "@/data/appliance-presets";
 import { applianceNeedsStickerPhoto, getApplianceStickerLocation } from "@/data/appliance-sticker";
 import { entryDefinitions, type EntryKind, type WorkspaceEntry } from "@/data/workspace";
 import type { ApplianceIdentification } from "@/lib/appliance-scan.functions";
@@ -22,11 +26,13 @@ export function EntryDialog({
   entry,
   onClose,
   initialFields = {},
+  onSaved,
 }: {
   kind: EntryKind;
   entry?: WorkspaceEntry;
   onClose: () => void;
   initialFields?: Record<string, string>;
+  onSaved?: (entry: WorkspaceEntry) => void;
 }) {
   const { state, saveEntry, applianceSaving } = useWorkspace();
   const [submitting, setSubmitting] = useState(false);
@@ -142,15 +148,17 @@ export function EntryDialog({
     const savedFields = { ...fields };
     delete savedFields["presetId"];
     if (kind === "appliance" && selectedPreset) savedFields["presetId"] = selectedPreset.id;
+    const savedEntry: WorkspaceEntry = {
+      id: entry?.id ?? crypto.randomUUID(),
+      kind,
+      name: name.trim(),
+      fields: savedFields,
+    };
     setSubmitting(true);
     try {
-      await saveEntry({
-        id: entry?.id ?? crypto.randomUUID(),
-        kind,
-        name,
-        fields: savedFields,
-      });
+      await saveEntry(savedEntry);
       toast.success(`${entry ? "Updated" : "Added"} ${definition.label}`);
+      onSaved?.(savedEntry);
       onClose();
     } catch {
       toast.error(`Could not save ${definition.label}. Please try again.`);
@@ -166,7 +174,9 @@ export function EntryDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : ""}`}>
+      <DialogContent
+        className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : ""}`}
+      >
         <DialogHeader>
           <DialogTitle>
             {entry ? "Edit" : "Add"} {definition.label}
@@ -288,7 +298,8 @@ export function EntryDialog({
           </div>
           {kind === "appliance" && (
             <p className="-mt-3 text-[11px] leading-5 text-muted-foreground">
-              Preset wattages are typical starting points, not measurements. You can edit the name and rated power to match your device.
+              Preset wattages are typical starting points, not measurements. After saving, GridWise
+              asks how often you use the appliance and estimates monthly kWh from its rated power.
             </p>
           )}
           <div className="flex justify-end gap-3 pt-3 border-t border-border">

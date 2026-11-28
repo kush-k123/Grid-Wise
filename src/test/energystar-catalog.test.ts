@@ -54,6 +54,9 @@ describe("ENERGY STAR catalog matching", () => {
   it("reads catalog numbers as non-negative numbers or null", () => {
     expect(numericValue("360")).toBe(360);
     expect(numericValue(234)).toBe(234);
+    expect(numericValue(" 240 V")).toBe(240);
+    expect(numericValue("")).toBeNull();
+    expect(numericValue("   ")).toBeNull();
     expect(numericValue("abc")).toBeNull();
     expect(numericValue(-5)).toBeNull();
     expect(numericValue(null)).toBeNull();
@@ -69,13 +72,18 @@ describe("ENERGY STAR catalog matching", () => {
   });
 
   it("maps each supported category to its own catalog dataset", () => {
-    expect(CATALOGS).toHaveLength(5);
+    expect(CATALOGS).toHaveLength(8);
     expect(catalogForCategory("Refrigerator")?.id).toBe("p5st-her9");
     expect(catalogForCategory("Chest Freezer")?.id).toBe("8t9c-g3tn");
     expect(catalogForCategory("Dishwasher")?.energyFields).toEqual(["annual_energy_use_kwh_year"]);
     expect(catalogForCategory("Clothes washer")?.id).toBe("bghd-e2wd");
+    expect(catalogForCategory("Clothes dryer")?.id).toBe("t9u7-4d2j");
+    expect(catalogForCategory("Television")?.powerFields).toEqual([
+      "power_consumption_in_on_mode_watts",
+    ]);
+    expect(catalogForCategory("Ceiling fan")?.id).toBe("2te3-nmxp");
     expect(catalogForCategory("Room air conditioner")?.voltageField).toBe("voltage_volts");
-    expect(catalogForCategory("Television")).toBeNull();
+    expect(catalogForCategory("Microwave")).toBeNull();
   });
 
   it("defaults catalogMatch to null and keeps a matched record intact", () => {
@@ -92,11 +100,13 @@ describe("ENERGY STAR catalog matching", () => {
         matchedModel: "AREF1825",
         matchType: "exact",
         annualEnergyKwh: 410,
+        ratedPowerW: 120,
         voltageV: null,
       },
     });
     expect(withMatch.catalogMatch?.matchedModel).toBe("AREF1825");
     expect(withMatch.catalogMatch?.annualEnergyKwh).toBe(410);
+    expect(withMatch.catalogMatch?.ratedPowerW).toBe(120);
     expect(withMatch.catalogMatch?.voltageV).toBeNull();
   });
 });

@@ -68,7 +68,7 @@ export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
       { key: "model", label: "Model" },
       { key: "power", label: "Rated power (W)", type: "number" },
       { key: "voltage", label: "Voltage (V)", type: "number" },
-      { key: "usage", label: "Monthly consumption (kWh)", type: "number" },
+      { key: "usage", label: "Monthly consumption (kWh, optional)", type: "number" },
       { key: "location", label: "Room" },
     ],
   },

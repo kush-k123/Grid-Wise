@@ -43,7 +43,7 @@ export function EntryActions({
       await removeEntry(entry.id);
       toast.success(`Deleted ${entry.name}`);
     } catch {
-      toast.error("Could not delete this appliance. Please try again.");
+      toast.error("Could not delete this entry. Please try again.");
     } finally {
       setDeleting(false);
     }
@@ -133,9 +133,14 @@ export function EntriesList({
                       onClick={() => setActiveScenarioId(entry.id)}
                     >
                       <Icon size={14} />
-                      <span className="min-w-0 break-words">{entry.name}{activeScenarioId === entry.id && dataset ? " · Active" : ""}</span>
+                      <span className="min-w-0 break-words">
+                        {entry.name}
+                        {activeScenarioId === entry.id && dataset ? " · Active" : ""}
+                      </span>
                     </Button>
-                  ) : <h3 className="text-sm break-words">{entry.name}</h3>}
+                  ) : (
+                    <h3 className="text-sm break-words">{entry.name}</h3>
+                  )}
                   {entry.fields["notes"] && (
                     <p className="text-xs text-muted-foreground leading-6 mt-2 whitespace-pre-wrap">
                       {entry.fields["notes"]}

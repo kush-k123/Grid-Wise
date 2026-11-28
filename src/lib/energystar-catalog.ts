@@ -5,6 +5,7 @@ export type CatalogDataset = {
   id: string;
   label: string;
   energyFields: string[];
+  powerFields?: string[];
   voltageField?: string;
 };
 
@@ -44,6 +45,33 @@ export const CATALOGS: ReadonlyArray<{ matches: RegExp; dataset: CatalogDataset 
       id: "bghd-e2wd",
       label: "ENERGY STAR certified clothes washers",
       energyFields: ["annual_energy_use_kwh_year"],
+    },
+  },
+  {
+    matches: /clothes dryer|dryer/i,
+    dataset: {
+      id: "t9u7-4d2j",
+      label: "ENERGY STAR certified clothes dryers",
+      energyFields: ["estimated_annual_energy_use_kwh_yr"],
+      voltageField: "voltage",
+    },
+  },
+  {
+    matches: /television|\btv\b/i,
+    dataset: {
+      id: "pd96-rr3d",
+      label: "ENERGY STAR certified televisions",
+      energyFields: ["reported_annual_energy_consumption_kwh"],
+      powerFields: ["power_consumption_in_on_mode_watts"],
+    },
+  },
+  {
+    matches: /ceiling fan|\bfan\b/i,
+    dataset: {
+      id: "2te3-nmxp",
+      label: "ENERGY STAR certified ceiling fans",
+      energyFields: [],
+      powerFields: ["fan_power_consumption_high_speed_w"],
     },
   },
   {
@@ -93,9 +121,16 @@ export function isFamilyModelMatch(pattern: string, candidate: string): boolean 
 }
 
 export function numericValue(value: unknown): number | null {
-  if (typeof value !== "string" && typeof value !== "number") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (Number.isFinite(parsed)) return parsed >= 0 ? parsed : null;
+  const leading = Number.parseFloat(trimmed);
+  return Number.isFinite(leading) && leading >= 0 ? leading : null;
 }
 
 export function catalogForCategory(category: string): CatalogDataset | null {
@@ -135,6 +170,29 @@ export function selectCatalogRow(
   return family ? { row: family, matchType: "family" } : null;
 }
 
+async function fetchCatalogRows(
+  catalog: CatalogDataset,
+  where: string,
+): Promise<CatalogRow[] | null> {
+  const params = new URLSearchParams({
+    $where: where,
+    $select: [
+      "brand_name",
+      "model_number",
+      ...catalog.energyFields,
+      ...(catalog.powerFields ?? []),
+      ...(catalog.voltageField ? [catalog.voltageField] : []),
+    ].join(","),
+    $limit: "5000",
+  });
+  const response = await fetch(
+    `https://data.energystar.gov/resource/${catalog.id}.json?${params.toString()}`,
+    { signal: AbortSignal.timeout(8_000) },
+  );
+  if (!response.ok) return null;
+  return z.array(z.record(z.string(), z.unknown())).parse(await response.json()) as CatalogRow[];
+}
+
 export async function findCatalogMatch(
   category: string | null,
   manufacturer: string | null,
@@ -147,25 +205,14 @@ export async function findCatalogMatch(
   const catalog = catalogForCategory(category);
   if (!catalog) return null;
 
-  const params = new URLSearchParams({
-    "$where": `upper(brand_name)='${brand}'`,
-    "$select": [
-      "brand_name",
-      "model_number",
-      ...catalog.energyFields,
-      ...(catalog.voltageField ? [catalog.voltageField] : []),
-    ].join(","),
-    "$limit": "5000",
-  });
-  const response = await fetch(
-    `https://data.energystar.gov/resource/${catalog.id}.json?${params.toString()}`,
-    { signal: AbortSignal.timeout(8_000) },
-  );
-  if (!response.ok) return null;
-  const rows = z
-    .array(z.record(z.string(), z.unknown()))
-    .parse(await response.json()) as CatalogRow[];
-  const match = selectCatalogRow(rows, model);
+  // Try the exact brand first. Catalog brands often carry a suffix such as
+  // "Electronics", so a contains match is a safe second chance for the same model.
+  const exactRows = await fetchCatalogRows(catalog, `upper(brand_name)='${brand}'`);
+  let match = exactRows ? selectCatalogRow(exactRows, model) : null;
+  if (!match) {
+    const broaderRows = await fetchCatalogRows(catalog, `upper(brand_name) like '%${brand}%'`);
+    match = broaderRows ? selectCatalogRow(broaderRows, model) : null;
+  }
   if (!match) return null;
   const { row, matchType } = match;
   if (typeof row.brand_name !== "string" || typeof row.model_number !== "string") return null;
@@ -179,6 +226,10 @@ export async function findCatalogMatch(
     annualEnergyKwh:
       catalog.energyFields
         .map((field) => numericValue(row[field]))
+        .find((value) => value !== null) ?? null,
+    ratedPowerW:
+      catalog.powerFields
+        ?.map((field) => numericValue(row[field]))
         .find((value) => value !== null) ?? null,
     voltageV: catalog.voltageField ? numericValue(row[catalog.voltageField]) : null,
   });

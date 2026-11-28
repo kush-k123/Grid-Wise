@@ -73,9 +73,13 @@ export function AppliancePhotoScan({
             : "The rated power is still missing. Take a photo of the information sticker using the location guide below.",
         );
       } else if (!result.manufacturer && !result.model) {
-        toast.info("No clear make or model found. Review the category and fill in the rest yourself.");
+        toast.info(
+          "No clear make or model found. Review the category and fill in the rest yourself.",
+        );
       } else {
-        toast.success("Photo analyzed. The details below were filled in — review them before saving.");
+        toast.success(
+          "Photo analyzed. The details below were filled in — review them before saving.",
+        );
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The photo could not be analyzed.");
@@ -107,12 +111,18 @@ export function AppliancePhotoScan({
         }}
       >
         {image ? (
-          <img src={image} alt="Selected appliance" className="h-24 w-32 object-contain rounded-md" />
+          <img
+            src={image}
+            alt="Selected appliance"
+            className="h-24 w-32 object-contain rounded-md"
+          />
         ) : (
           <UploadCloud size={30} className="text-success" />
         )}
         <div>
-          <h2 className="max-w-full break-words text-sm">{file ?? "Identify an appliance from a photo"}</h2>
+          <h2 className="max-w-full break-words text-sm">
+            {file ?? "Identify an appliance from a photo"}
+          </h2>
           <p className="mt-1">
             {file
               ? `${stickerPhoto ? "Sticker photo" : "Photo"} selected · Ready to upload`
@@ -227,7 +237,8 @@ export function AppliancePhotoScan({
         <div className="mt-4 border-t border-border pt-4">
           <p className="text-xs font-medium break-words">{identified}</p>
           <p className="text-muted-foreground text-[11px] mt-1 leading-5">
-            {identification.evidence ?? "Show the whole appliance and its brand for the best result."}
+            {identification.evidence ??
+              "Show the whole appliance and its brand for the best result."}
           </p>
           <span className="badge good mt-2">{identification.confidence} confidence</span>
           {identification.catalogMatch ? (
@@ -241,14 +252,22 @@ export function AppliancePhotoScan({
                 {identification.catalogMatch.matchedManufacturer}{" "}
                 {identification.catalogMatch.matchedModel}
               </p>
-              {identification.catalogMatch.annualEnergyKwh !== null && (
-                <p className="text-muted-foreground mt-1">
-                  Catalog rating: {identification.catalogMatch.annualEnergyKwh} kWh/year
-                  {identification.catalogMatch.voltageV !== null
-                    ? ` · ${identification.catalogMatch.voltageV} V`
-                    : ""}
-                </p>
-              )}
+              {(() => {
+                const parts = [
+                  identification.catalogMatch.annualEnergyKwh !== null
+                    ? `${identification.catalogMatch.annualEnergyKwh} kWh/year`
+                    : null,
+                  identification.catalogMatch.ratedPowerW !== null
+                    ? `${identification.catalogMatch.ratedPowerW} W`
+                    : null,
+                  identification.catalogMatch.voltageV !== null
+                    ? `${identification.catalogMatch.voltageV} V`
+                    : null,
+                ].filter(Boolean);
+                return parts.length > 0 ? (
+                  <p className="text-muted-foreground mt-1">Catalog rating: {parts.join(" · ")}</p>
+                ) : null;
+              })()}
               <a
                 className="text-primary underline mt-1 inline-block"
                 href={identification.catalogMatch.sourceUrl}
@@ -260,8 +279,9 @@ export function AppliancePhotoScan({
             </div>
           ) : (
             <p className="text-muted-foreground text-[11px] mt-2 leading-5">
-              No matching product record was found in the supported ENERGY STAR catalogs. Review the
-              details before saving.
+              {identification.ratedPowerW !== null
+                ? "No matching catalog record was found. The rated power is a model-based estimate — confirm it on the information sticker before relying on it."
+                : "No matching product record was found in the supported ENERGY STAR catalogs. Review the details before saving."}
             </p>
           )}
         </div>
