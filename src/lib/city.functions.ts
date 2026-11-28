@@ -131,10 +131,20 @@ export const loadCity = createServerFn({ method: "GET" })
           precipitation?: number;
         };
         daily?: {
-          temperature_2m_max?: number[];
-          wind_speed_10m_max?: number[];
-          precipitation_sum?: number[];
+          temperature_2m_max?: (number | null)[];
+          wind_speed_10m_max?: (number | null)[];
+          precipitation_sum?: (number | null)[];
         };
+      };
+      const finite = (values?: (number | null)[]) =>
+        (values ?? []).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      const maxOf = (values?: (number | null)[]) => {
+        const c = finite(values);
+        return c.length ? Math.max(...c) : null;
+      };
+      const sumOf = (values?: (number | null)[]) => {
+        const c = finite(values);
+        return c.length ? c.reduce((a, b) => a + b, 0) : null;
       };
       if (x.current) {
         weather = {
@@ -142,9 +152,9 @@ export const loadCity = createServerFn({ method: "GET" })
           temperature: x.current.temperature_2m ?? 0,
           wind: x.current.wind_speed_10m ?? 0,
           precipitation: x.current.precipitation ?? 0,
-          maxTemperature: Math.max(...(x.daily?.temperature_2m_max ?? [0])),
-          maxWind: Math.max(...(x.daily?.wind_speed_10m_max ?? [0])),
-          rainTotal: (x.daily?.precipitation_sum ?? []).reduce((a, b) => a + b, 0),
+          maxTemperature: maxOf(x.daily?.temperature_2m_max),
+          maxWind: maxOf(x.daily?.wind_speed_10m_max),
+          rainTotal: sumOf(x.daily?.precipitation_sum),
         };
       }
       sources.push({

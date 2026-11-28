@@ -29,9 +29,11 @@ export type IllustrativeFlow = {
 };
 export function illustrativeFlow(data: CityDataset, sourceId: string, providerIndex = -1): IllustrativeFlow {
   const centerOf = (f: CityFeature): [number, number] => {
-    const pts = f.points
-      .slice(0, f.points.length > 1 ? f.points.length - 1 : 1)
-      .map((p) => projectPoint(p, data.center));
+    const first = f.points[0];
+    const last = f.points.at(-1);
+    const closed =
+      f.points.length > 2 && !!first && !!last && first.lat === last.lat && first.lon === last.lon;
+    const pts = (closed ? f.points.slice(0, -1) : f.points).map((p) => projectPoint(p, data.center));
     return [
       pts.reduce((s, p) => s + p[0], 0) / Math.max(pts.length, 1),
       pts.reduce((s, p) => s + p[1], 0) / Math.max(pts.length, 1),
@@ -46,13 +48,23 @@ export function illustrativeFlow(data: CityDataset, sourceId: string, providerIn
   const source: [number, number] = sourceFeature
     ? centerOf(sourceFeature)
     : [data.radius * entry[0], data.radius * entry[1]];
-  const homes = data.features.filter(isHome).slice(0, 160);
+  const MAX_DESTINATIONS = 160;
+  const nearestToSource = (list: CityFeature[]) =>
+    list
+      .map((feature) => {
+        const c = centerOf(feature);
+        return { feature, distance: Math.hypot(c[0] - source[0], c[1] - source[1]) };
+      })
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, MAX_DESTINATIONS)
+      .map((item) => item.feature);
+  const homes = nearestToSource(data.features.filter(isHome));
   // Missing residential tags must not erase the illustration. Unknown-use
   // footprints remain buildings, never claimed to be verified homes.
-  const destinations = homes.length ? homes : data.features.filter(
+  const destinations = homes.length ? homes : nearestToSource(data.features.filter(
     (feature) => feature.kind === "building" &&
       ["yes", ""].includes(feature.tags["building"] || "") && feature.points.length > 0,
-  ).slice(0, 160);
+  ));
   return {
     source,
     sourceFeature,
@@ -83,11 +95,22 @@ export function providerSource(data: CityDataset, provider: string): string {
   return providerSources(data, provider)[0]?.id || "illustrative";
 }
 
+const normalizeOperator = (name: string) =>
+  name.toLowerCase().replace(/[^a-z]/g, "").replace(/electric$/, "");
+
+export function operatorMatches(tag: string, provider: string): boolean {
+  const a = normalizeOperator(tag);
+  const b = normalizeOperator(provider);
+  if (a.length < 3 || b.length < 3) return false;
+  return a === b || a.startsWith(b) || b.startsWith(a);
+}
+
 export function providerSources(data: CityDataset, provider: string): CityFeature[] {
-  const normalized = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "").replace(/electric$/, "");
-  return sourceCandidates(data).filter(
-    (feature) =>
-      normalized(feature.tags["operator"]?.trim() || feature.tags["owner"]?.trim() || "") === normalized(provider),
+  return sourceCandidates(data).filter((feature) =>
+    operatorMatches(
+      feature.tags["operator"]?.trim() || feature.tags["owner"]?.trim() || "",
+      provider,
+    ),
   );
 }
 

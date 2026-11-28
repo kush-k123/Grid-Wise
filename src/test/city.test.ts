@@ -6,7 +6,27 @@ import {
   projectPoint,
   locationScenarios,
   type CityDataset,
+  type CityWeather,
 } from "@/data/city";
+const weather: CityWeather = {
+  time: "2026-11-27",
+  temperature: 23,
+  wind: 9,
+  precipitation: 0,
+  maxTemperature: 35.5,
+  maxWind: 45.2,
+  rainTotal: 12,
+};
+const cityWithWeather = (value: CityWeather | null): CityDataset => ({
+  city: { id: 1, name: "Austin", country: "US", region: "Texas", latitude: 30, longitude: -97 },
+  center: { lat: 30, lon: -97 },
+  radius: 600,
+  features: [],
+  weather: value,
+  sources: [],
+  loadedAt: "2026-11-27",
+  osmTimestamp: "",
+});
 describe("Geographic city views", () => {
   it("clips mapped streets to the selected neighborhood without inventing segments", () => {
     const feature = parseOsm([
@@ -57,6 +77,15 @@ describe("Geographic city views", () => {
       heightEstimated: true,
     });
   });
+  it("converts tagged heights in feet and treats unreadable heights as estimates", () => {
+    const feet = buildingHeight({ height: "40 ft" });
+    expect(feet.heightEstimated).toBe(false);
+    expect(feet.height).toBeCloseTo(12.19, 2);
+    expect(buildingHeight({ height: "12 m" })).toEqual({ height: 12, heightEstimated: false });
+    expect(buildingHeight({ height: "12" })).toEqual({ height: 12, heightEstimated: false });
+    expect(buildingHeight({ height: "garbage" })).toEqual({ height: 9, heightEstimated: true });
+    expect(buildingHeight({ height: "0" })).toEqual({ height: 9, heightEstimated: true });
+  });
   it("never invents power infrastructure from buildings", () => {
     expect(
       parseOsm([{ type: "node", id: 1, lat: 30, lon: -97, tags: { building: "house" } }]).some(
@@ -75,9 +104,9 @@ describe("Geographic city views", () => {
         temperature: 23,
         wind: 9,
         precipitation: 0,
-        maxTemperature: 28.5,
-        maxWind: 18.2,
-        rainTotal: 3,
+        maxTemperature: 35.5,
+        maxWind: 45.2,
+        rainTotal: 12,
       },
       sources: [],
       loadedAt: "2026-11-27",
@@ -85,8 +114,23 @@ describe("Geographic city views", () => {
     };
     const scenarios = locationScenarios(data);
     expect(scenarios).toHaveLength(3);
-    expect(scenarios[0]?.reason).toContain("28.5°C");
-    expect(scenarios[1]?.reason).toContain("18.2 km/h");
-    expect(scenarios[2]?.reason).toContain("3.0 mm");
+    expect(scenarios[0]?.reason).toContain("35.5°C");
+    expect(scenarios[1]?.reason).toContain("45.2 km/h");
+    expect(scenarios[2]?.reason).toContain("12.0 mm");
+  });
+  it("omits weather scenarios when the forecast is mild", () => {
+    expect(locationScenarios(cityWithWeather({ ...weather, maxTemperature: 20, maxWind: 15, rainTotal: 2 }))).toHaveLength(0);
+  });
+  it("suggests cooling demand only when the forecast high meets the heat threshold", () => {
+    const scenarios = locationScenarios(cityWithWeather({ ...weather, maxTemperature: 35, maxWind: 15, rainTotal: 2 }));
+    expect(scenarios.map((s) => s.name)).toEqual(["Cooling demand"]);
+  });
+  it("omits weather scenarios and does not throw when forecast values are null", () => {
+    expect(() =>
+      locationScenarios(cityWithWeather({ ...weather, maxTemperature: null, maxWind: null, rainTotal: null })),
+    ).not.toThrow();
+    expect(
+      locationScenarios(cityWithWeather({ ...weather, maxTemperature: null, maxWind: null, rainTotal: null })),
+    ).toHaveLength(0);
   });
 });
