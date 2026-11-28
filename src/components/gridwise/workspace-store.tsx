@@ -129,6 +129,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
     }
     dispatch({ type: "remove", id });
+    setActiveScenarioId((current) => (current === id ? null : current));
   }, [state.entries]);
 
   const retryAppliances = useCallback(() => setReloadIndex((value) => value + 1), []);

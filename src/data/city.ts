@@ -23,9 +23,9 @@ export type CityWeather = {
   temperature: number;
   wind: number;
   precipitation: number;
-  maxTemperature: number;
-  maxWind: number;
-  rainTotal: number;
+  maxTemperature: number | null;
+  maxWind: number | null;
+  rainTotal: number | null;
 };
 export type CityDataset = {
   city: CityLocation;
@@ -52,11 +52,18 @@ export function projectPoint(point: GeoPoint, center: GeoPoint): [number, number
     -(point.lat - center.lat) * 111320,
   ];
 }
+function parseHeightMeters(raw: string | undefined): number {
+  const m = /^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|meters?|metres?|ft|feet|')?\s*$/i.exec(raw ?? "");
+  if (!m) return Number.NaN;
+  const value = Number(m[1]);
+  const unit = (m[2] ?? "m").toLowerCase();
+  return unit === "ft" || unit === "feet" || unit === "'" ? value * 0.3048 : value;
+}
 export function buildingHeight(tags: Record<string, string>): {
   height: number;
   heightEstimated: boolean;
 } {
-  const tagged = Number.parseFloat(tags["height"] ?? "");
+  const tagged = parseHeightMeters(tags["height"]);
   if (Number.isFinite(tagged) && tagged > 0)
     return { height: Math.min(tagged, 400), heightEstimated: false };
   const levels = Number.parseFloat(tags["building:levels"] ?? "");
@@ -122,27 +129,31 @@ export function parseOsm(elements: OsmElement[]): CityFeature[] {
   }
   return features;
 }
+export const SCENARIO_THRESHOLDS = { heatC: 32, windKmh: 40, rainMm: 10 };
 export function locationScenarios(
   data: CityDataset,
 ): { name: string; reason: string; type: string }[] {
   const list = [];
   const w = data.weather;
   if (w) {
-    list.push({
-      name: "Cooling demand",
-      type: "Heat wave",
-      reason: `Forecast high ${w.maxTemperature.toFixed(1)}°C. Explore how local cooling demand could affect mapped assets.`,
-    });
-    list.push({
-      name: "Wind exposure",
-      type: "Transmission line outage",
-      reason: `Forecast maximum wind ${w.maxWind.toFixed(1)} km/h. Review exposed overhead lines where mapped.`,
-    });
-    list.push({
-      name: "Wet-weather contingency",
-      type: "Other",
-      reason: `Forecast rainfall ${w.rainTotal.toFixed(1)} mm over three days. Review asset exposure; this is not a flood forecast.`,
-    });
+    if (w.maxTemperature !== null && w.maxTemperature >= SCENARIO_THRESHOLDS.heatC)
+      list.push({
+        name: "Cooling demand",
+        type: "Heat wave",
+        reason: `Forecast high ${w.maxTemperature.toFixed(1)}°C. Explore how local cooling demand could affect mapped assets.`,
+      });
+    if (w.maxWind !== null && w.maxWind >= SCENARIO_THRESHOLDS.windKmh)
+      list.push({
+        name: "Wind exposure",
+        type: "Transmission line outage",
+        reason: `Forecast maximum wind ${w.maxWind.toFixed(1)} km/h. Review exposed overhead lines where mapped.`,
+      });
+    if (w.rainTotal !== null && w.rainTotal >= SCENARIO_THRESHOLDS.rainMm)
+      list.push({
+        name: "Wet-weather contingency",
+        type: "Other",
+        reason: `Forecast rainfall ${w.rainTotal.toFixed(1)} mm over three days. Review asset exposure; this is not a flood forecast.`,
+      });
   }
   if (
     data.features.some(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mappedOperators, powerDetails, illustrativeFlow, providerSource } from "@/data/power-network";
+import { mappedOperators, operatorMatches, powerDetails, illustrativeFlow, providerSource } from "@/data/power-network";
 import type { CityFeature, CityDataset } from "@/data/city";
 const asset = (tags: Record<string, string>, kind: CityFeature["kind"] = "power"): CityFeature => ({
   id: "node/1",
@@ -55,6 +55,31 @@ describe("Mapped electricity provider context", () => {
     expect(flow.paths[0]?.points.at(-1)?.[0]).toBeCloseTo(96.4059, 3);
     expect(flow.homes[0]?.id).toBe("way/2");
   });
+  it("draws lines to the nearest homes rather than the first ones in map order", () => {
+    const source = { ...asset({ power: "substation" }), id: "node/source" };
+    const homes = Array.from({ length: 200 }, (_, i) => ({
+      ...asset({ building: "house" }, "building"),
+      id: `way/home-${i}`,
+      // List order runs far to near, so nearest-first selection must reverse it.
+      points: [{ lat: 30, lon: -97 + (200 - i) * 0.0001 }],
+    }));
+    const flow = illustrativeFlow(providerData([source, ...homes]), source.id);
+    expect(flow.paths).toHaveLength(160);
+    expect(flow.paths.map((path) => path.id)).toEqual(homes.slice(40).reverse().map((home) => home.id));
+  });
+  it("uses the midpoint of an open mapped line as the source", () => {
+    const generator = {
+      ...asset({ power: "generator" }),
+      id: "way/generator",
+      points: [
+        { lat: 30, lon: -97 },
+        { lat: 30.002, lon: -96.998 },
+      ],
+    };
+    const flow = illustrativeFlow(providerData([generator]), generator.id);
+    expect(flow.source[0]).toBeCloseTo(96.4059, 3);
+    expect(flow.source[1]).toBeCloseTo(-111.32, 3);
+  });
   it("only identifies operators from electrical assets", () => {
     expect(
       mappedOperators([
@@ -72,5 +97,19 @@ describe("Mapped electricity provider context", () => {
     const details = powerDetails(asset({ power: "line", voltage: "138000" }));
     expect(details).toContainEqual(["Voltage", "138000 V (mapped)"]);
     expect(details).toContainEqual(["Live electricity flow", "Not connected"]);
+  });
+});
+
+describe("Operator name matching", () => {
+  it("matches mapped operator tags to a chosen provider name", () => {
+    expect(operatorMatches("Oncor Electric Delivery", "Oncor")).toBe(true);
+    expect(operatorMatches("Oncor Electric Delivery Company LLC", "Oncor")).toBe(true);
+    expect(operatorMatches("CoServ Electric Cooperative", "CoServ Electric")).toBe(true);
+    expect(operatorMatches("CoServ", "CoServ Electric")).toBe(true);
+  });
+  it("rejects unrelated or too-short operator names", () => {
+    expect(operatorMatches("Oncor", "CoServ Electric")).toBe(false);
+    expect(operatorMatches("", "Oncor")).toBe(false);
+    expect(operatorMatches("Texas Utilities", "Oncor")).toBe(false);
   });
 });
