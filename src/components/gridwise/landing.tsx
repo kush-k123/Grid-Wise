@@ -1,26 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  Check,
-  Cpu,
-  House,
-  Leaf,
-  Network,
-} from "lucide-react";
+import { ArrowRight, Check, Cpu, House, Leaf, Network } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Footer, SiteHeader } from "./shared";
-import cityAsset from "@/assets/gridwise-city.png.asset.json";
 export function Landing() {
   return (
     <main className="landing">
       <SiteHeader />
       <section className="hero-section">
-        <img
-          className="hero-image"
-          src={cityAsset.url}
-          alt="A digital city with illuminated power lines connecting its electrical infrastructure"
-        />
+        <div className="hero-image hero-backdrop" aria-hidden="true" />
         <motion.div
           className="hero-content"
           initial={{ opacity: 0, y: 12 }}
@@ -33,8 +21,8 @@ export function Landing() {
             Engineer a <em>smarter grid.</em>
           </h1>
           <p className="hero-copy">
-            Track electricity use at home, or explore how power moves through a city.
-            GridWise brings both into view.
+            Track electricity use at home, or explore how power moves through a city. GridWise
+            brings both into view.
           </p>
           <div className="hero-actions">
             <Button variant="hero" asChild>
@@ -100,8 +88,8 @@ export function Landing() {
             </div>
             <h3>Understand your electricity bill.</h3>
             <p>
-              See which appliances use the most electricity, compare monthly consumption,
-              and find practical ways to spend less.
+              See which appliances use the most electricity, compare monthly consumption, and find
+              practical ways to spend less.
             </p>
             <div className="feature-tags">
               <span>
@@ -137,8 +125,8 @@ export function Landing() {
             </div>
             <h3>Explore a city’s power network.</h3>
             <p>
-              Follow connections between generation, substations, and districts.
-              Inspect assets and compare sample responses to changing demand.
+              Follow connections between generation, substations, and districts. Inspect assets and
+              compare sample responses to changing demand.
             </p>
             <div className="feature-tags">
               <span>

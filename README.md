@@ -1,30 +1,19 @@
-# Welcome to your Lovable project
+# GridWise
 
-This project was built with [Lovable](https://lovable.dev).
+Energy app with a household side and a grid-engineering side (TanStack Start, React 19, Supabase).
 
-## Build with Lovable
+## Run locally
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+1. Install Node 20.19+ or 22.12+ (Bun is optional).
+2. `bun install` (or `npm install`).
+3. Copy `.env.example` to `.env` and fill in the Supabase values.
+4. `bun run dev` (or `npm run dev`), then open http://localhost:8080.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+## Checks
 
-## Development
+`bun run test`, `bunx tsc --noEmit`, `bun run lint`.
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## Notes
 
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
-```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
-# Grid-Wise
+- Engineering entries (assets, connections, scenarios, reports) are saved in the browser's localStorage.
+- Sign-in and the appliance photo scan currently use Lovable Cloud services and need your own replacements outside Lovable.

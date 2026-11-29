@@ -121,9 +121,7 @@ export function AppShell({
       <aside className="app-sidebar">
         <Brand />
         <div>
-          <p className="mode-label">
-            {engineer ? "Grid workspace" : "Your home, connected"}
-          </p>
+          <p className="mode-label">{engineer ? "Grid workspace" : "Your home, connected"}</p>
           <nav className="side-links">
             {(engineer ? engineerNav : consumerNav).map((item) => (
               <Link
@@ -168,7 +166,7 @@ export function AppShell({
             <div className="household-name">
               {engineer
                 ? (dataset?.city.name ?? "Your grid")
-                : (profile?.displayName || "Your household")}
+                : profile?.displayName || "Your household"}
               <small className="block text-muted-foreground text-[9px] mt-1">
                 {engineer ? "Session workspace" : "Browser-local workspace"}
               </small>

@@ -232,7 +232,9 @@ export function EntryDialog({
           onSubmit={submit}
           onInvalid={(e) => {
             const target = e.target as HTMLInputElement | HTMLSelectElement;
-            toast.error(target.validationMessage || "Please fill in the required appliance details.");
+            toast.error(
+              target.validationMessage || "Please fill in the required appliance details.",
+            );
           }}
           className="space-y-5"
         >

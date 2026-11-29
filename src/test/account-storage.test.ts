@@ -19,13 +19,13 @@ describe("Account appliance storage", () => {
     };
     const state = workspaceReducer(
       { entries: [appliance("old-account-appliance", "Old toaster"), goal] },
-      { type: "replaceAppliances", entries: [appliance("new-account-appliance", "Saved refrigerator")] },
+      {
+        type: "replaceAppliances",
+        entries: [appliance("new-account-appliance", "Saved refrigerator")],
+      },
     );
 
-    expect(state.entries).toEqual([
-      goal,
-      appliance("new-account-appliance", "Saved refrigerator"),
-    ]);
+    expect(state.entries).toEqual([goal, appliance("new-account-appliance", "Saved refrigerator")]);
   });
 
   it("clears saved appliances when the account signs out", () => {

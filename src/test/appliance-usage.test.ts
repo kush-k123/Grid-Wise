@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { elapsedMs, energyKwh, ratedWatts, usageReducer, type UsageState } from "@/data/appliance-usage";
+import {
+  elapsedMs,
+  energyKwh,
+  ratedWatts,
+  usageReducer,
+  type UsageState,
+} from "@/data/appliance-usage";
 import type { WorkspaceEntry } from "@/data/workspace";
 
-const appliance: WorkspaceEntry = { id: "toaster", kind: "appliance", name: "Toaster", fields: { power: "1000" } };
+const appliance: WorkspaceEntry = {
+  id: "toaster",
+  kind: "appliance",
+  name: "Toaster",
+  fields: { power: "1000" },
+};
 const empty: UsageState = { timers: [], history: [] };
 const start = () => usageReducer(empty, { type: "start", appliance, now: 1000 });
 
@@ -32,13 +43,27 @@ describe("Appliance usage tracking", () => {
     expect(usageReducer(state, { type: "start", appliance, now: 2000 })).toBe(state);
   });
   it("supports multiple simultaneously active appliances", () => {
-    const state = usageReducer(start(), { type: "start", appliance: { ...appliance, id: "lamp" }, now: 2000 });
+    const state = usageReducer(start(), {
+      type: "start",
+      appliance: { ...appliance, id: "lamp" },
+      now: 2000,
+    });
     expect(state.timers).toHaveLength(2);
   });
   it("stopping saves duration into history and removes the active timer", () => {
-    const state = usageReducer(start(), { type: "finish", applianceId: appliance.id, now: 3601000, id: "record" });
+    const state = usageReducer(start(), {
+      type: "finish",
+      applianceId: appliance.id,
+      now: 3601000,
+      id: "record",
+    });
     expect(state.timers).toHaveLength(0);
-    expect(state.history[0]).toMatchObject({ id: "record", durationMs: 3600000, watts: 1000, source: "timer" });
+    expect(state.history[0]).toMatchObject({
+      id: "record",
+      durationMs: 3600000,
+      watts: 1000,
+      source: "timer",
+    });
   });
   it("captures wattage so appliance edits cannot change previously counted use", () => {
     const state = start();
@@ -47,7 +72,13 @@ describe("Appliance usage tracking", () => {
     appliance.fields["power"] = "1000";
   });
   it("accepts manually entered 90 minutes and estimates 1.5 kWh", () => {
-    const state = usageReducer(empty, { type: "manual", appliance, durationMs: 5400000, recordedAt: 1000, id: "manual" });
+    const state = usageReducer(empty, {
+      type: "manual",
+      appliance,
+      durationMs: 5400000,
+      recordedAt: 1000,
+      id: "manual",
+    });
     const record = state.history[0];
     if (!record) throw new Error("Missing history");
     expect(record.source).toBe("manual");
@@ -62,16 +93,38 @@ describe("Appliance usage tracking", () => {
   });
   it("rejects nonpositive or invalid manually entered durations", () => {
     for (const durationMs of [0, -1, NaN, Infinity]) {
-      expect(usageReducer(empty, { type: "manual", appliance, durationMs, recordedAt: 1000, id: "bad" })).toBe(empty);
+      expect(
+        usageReducer(empty, { type: "manual", appliance, durationMs, recordedAt: 1000, id: "bad" }),
+      ).toBe(empty);
     }
   });
   it("deletes one history record without removing others", () => {
-    let state = usageReducer(empty, { type: "manual", appliance, durationMs: 60000, recordedAt: 1000, id: "one" });
-    state = usageReducer(state, { type: "manual", appliance, durationMs: 120000, recordedAt: 2000, id: "two" });
-    expect(usageReducer(state, { type: "delete", id: "one" }).history.map((record) => record.id)).toEqual(["two"]);
+    let state = usageReducer(empty, {
+      type: "manual",
+      appliance,
+      durationMs: 60000,
+      recordedAt: 1000,
+      id: "one",
+    });
+    state = usageReducer(state, {
+      type: "manual",
+      appliance,
+      durationMs: 120000,
+      recordedAt: 2000,
+      id: "two",
+    });
+    expect(
+      usageReducer(state, { type: "delete", id: "one" }).history.map((record) => record.id),
+    ).toEqual(["two"]);
   });
   it("clears history without stopping active timers", () => {
-    const state = usageReducer(start(), { type: "manual", appliance, durationMs: 60000, recordedAt: 1000, id: "one" });
+    const state = usageReducer(start(), {
+      type: "manual",
+      appliance,
+      durationMs: 60000,
+      recordedAt: 1000,
+      id: "one",
+    });
     const cleared = usageReducer(state, { type: "clear" });
     expect(cleared.history).toEqual([]);
     expect(cleared.timers).toEqual(state.timers);

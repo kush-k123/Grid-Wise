@@ -22,7 +22,9 @@ const applianceInput = z.object({
 function stringFields(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
-    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
   );
 }
 
@@ -46,13 +48,15 @@ export const getMyProfile = createServerFn({ method: "GET" })
       .maybeSingle();
     if (existing.error) throw new Error("Could not load your profile");
 
-    const profile = existing.data ?? (
-      await supabase
-        .from("profiles")
-        .insert({ id: userId, display_name: "" })
-        .select("id, display_name")
-        .single()
-    ).data;
+    const profile =
+      existing.data ??
+      (
+        await supabase
+          .from("profiles")
+          .insert({ id: userId, display_name: "" })
+          .select("id, display_name")
+          .single()
+      ).data;
     if (!profile) throw new Error("Could not create your profile");
     return { id: profile.id, displayName: profile.display_name };
   });
@@ -92,10 +96,7 @@ export const saveMyAppliance = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { error: profileError } = await supabase
       .from("profiles")
-      .upsert(
-        { id: userId, display_name: "" },
-        { onConflict: "id", ignoreDuplicates: true },
-      );
+      .upsert({ id: userId, display_name: "" }, { onConflict: "id", ignoreDuplicates: true });
     if (profileError) throw new Error("Could not prepare your account for saving");
 
     const { data: saved, error } = await supabase

@@ -45,11 +45,13 @@ export function AccountPanel() {
           />
         </label>
         <Button type="submit" size="sm" disabled={saving}>
-          <Check />{saving ? "Saving…" : "Save display name"}
+          <Check />
+          {saving ? "Saving…" : "Save display name"}
         </Button>
       </form>
       <p className="text-xs text-muted-foreground leading-6 border-t border-border pt-4">
-        Your display name and appliances are stored in this browser. Timers, usage history, goals, and other workspace entries remain session-only.
+        Your display name and appliances are stored in this browser. Timers, usage history, goals,
+        and other workspace entries remain session-only.
       </p>
     </div>
   );

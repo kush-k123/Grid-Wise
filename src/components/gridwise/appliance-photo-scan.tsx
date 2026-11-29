@@ -146,7 +146,6 @@ export function AppliancePhotoScan({
     }
   }
 
-
   const identified = identification
     ? [identification.manufacturer, identification.model].filter(Boolean).join(" ") ||
       identification.category ||
@@ -221,7 +220,10 @@ export function AppliancePhotoScan({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           className="hidden"
-          onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }}
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
         />
         <input
           ref={camera}
@@ -229,7 +231,10 @@ export function AppliancePhotoScan({
           accept="image/*"
           capture="environment"
           className="hidden"
-          onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }}
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
         />
       </div>
 
@@ -287,12 +292,7 @@ export function AppliancePhotoScan({
                   Choose sticker photo
                 </Button>
                 {stickerPhoto && photoFile && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={analyzing}
-                    onClick={analyzePhoto}
-                  >
+                  <Button type="button" size="sm" disabled={analyzing} onClick={analyzePhoto}>
                     <ScanLine />
                     {analyzing ? "Analyzing sticker…" : `Upload & scan ${file ?? "sticker"}`}
                   </Button>
