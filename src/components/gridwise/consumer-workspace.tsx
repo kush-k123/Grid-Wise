@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -7,6 +7,7 @@ import {
   DollarSign,
   Leaf,
   Lightbulb,
+  LoaderCircle,
   Plus,
   ScanLine,
   Target,
@@ -43,10 +44,12 @@ import {
   type ApplianceEnergy,
 } from "@/data/appliance-usage-estimate";
 import {
-  buildSavingsSuggestions,
   costPerKwhFromRecords,
   goalEntryFromSuggestion,
+  type SavingsSuggestion,
 } from "@/data/savings-suggestions";
+import { getSavingsSuggestions } from "@/lib/savings-suggestions.functions";
+import type { SavingsSuggestionsFailureReason } from "@/lib/savings-suggestions.functions";
 
 const breakdownColors = [
   "oklch(0.72 0.15 175)",
@@ -61,12 +64,24 @@ function sharePercent(value: number, total: number): number {
   return total > 0 ? (value / total) * 100 : 0;
 }
 
+function savingsSuggestionsErrorMessage(reason: SavingsSuggestionsFailureReason | undefined) {
+  if (reason === "not_configured") {
+    return "AI suggestions are not configured. Check the server model and API key settings.";
+  }
+  if (reason === "api_request_failed" || reason === "no_candidate" || reason === "no_text") {
+    return "Gemini could not return a usable response. Check model access and try again.";
+  }
+  return "Gemini's response could not be used. Check server diagnostics or try again.";
+}
+
 export function ConsumerOverview() {
   const { state, appliancesLoading } = useWorkspace();
   const appliances = state.entries.filter((e) => e.kind === "appliance");
   const usage = state.entries.filter((e) => e.kind === "usage");
   const latest = usage.at(-1);
-  const suggestions = buildSavingsSuggestions(appliances);
+  const eligibleApplianceCount = appliances.filter((appliance) =>
+    applianceMonthlyKwh(appliance),
+  ).length;
   const monthlyTotal = totalMonthlyKwh(appliances);
   const [add, setAdd] = useState(false);
   const [added, setAdded] = useState<WorkspaceEntry | null>(null);
@@ -104,9 +119,9 @@ export function ConsumerOverview() {
             icon={DollarSign}
           />
           <Metric
-            label="Savings ideas"
-            value={String(suggestions.length)}
-            foot="Based on your appliances"
+            label="Eligible for suggestions"
+            value={String(eligibleApplianceCount)}
+            foot="AI advice uses appliance details"
             icon={Leaf}
           />
         </div>
@@ -494,23 +509,97 @@ export function SavingsPage() {
   const [editing, setEditing] = useState<WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
-  const appliances = state.entries.filter((e) => e.kind === "appliance");
+  const appliances = useMemo(
+    () =>
+      state.entries.filter(
+        (entry): entry is WorkspaceEntry & { kind: "appliance" } => entry.kind === "appliance",
+      ),
+    [state.entries],
+  );
+  const eligibleAppliances = useMemo(
+    () => appliances.filter((appliance) => applianceMonthlyKwh(appliance)),
+    [appliances],
+  );
   const goals = state.entries.filter((e) => e.kind === "goal");
   const savedIds = new Set(
     goals.map((goal) => goal.fields["suggestionId"]).filter((id): id is string => Boolean(id)),
   );
   const rate = costPerKwhFromRecords(state.entries);
-  const suggestions = buildSavingsSuggestions(appliances, rate.rate);
+  const requestKey = useMemo(
+    () =>
+      JSON.stringify(
+        eligibleAppliances.map((appliance) => ({
+          id: appliance.id,
+          name: appliance.name,
+          category: appliance.fields["category"] ?? "",
+          manufacturer: appliance.fields["manufacturer"] ?? "",
+          model: appliance.fields["model"] ?? "",
+        })),
+      ),
+    [eligibleAppliances],
+  );
+  const [retryCount, setRetryCount] = useState(0);
+  const [suggestionResult, setSuggestionResult] = useState<{
+    requestKey: string;
+    status: "ready" | "unavailable";
+    reason?: SavingsSuggestionsFailureReason;
+    suggestions: SavingsSuggestion[];
+  } | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (eligibleAppliances.length === 0) {
+      setSuggestionResult({ requestKey, status: "ready", suggestions: [] });
+      return () => {
+        active = false;
+      };
+    }
+    void getSavingsSuggestions({ data: { appliances: eligibleAppliances } })
+      .then((result) => {
+        if (active) {
+          setSuggestionResult({
+            requestKey,
+            status: result.available ? "ready" : "unavailable",
+            ...(result.reason ? { reason: result.reason } : {}),
+            suggestions: result.suggestions,
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setSuggestionResult({
+            requestKey,
+            status: "unavailable",
+            reason: "api_request_failed",
+            suggestions: [],
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [eligibleAppliances, requestKey, retryCount]);
+  const currentResult = suggestionResult?.requestKey === requestKey ? suggestionResult : null;
+  const suggestions = currentResult?.suggestions ?? [];
   const total = totalMonthlyKwh(appliances);
   const missing = appliances.filter((appliance) => applianceMonthlyKwh(appliance) === null);
 
   async function saveToGoals(suggestion: (typeof suggestions)[number]) {
     setSavingId(suggestion.id);
     try {
-      await saveEntry(goalEntryFromSuggestion(suggestion, total, crypto.randomUUID()));
+      const goalId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `goal-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      await saveEntry(goalEntryFromSuggestion(suggestion, total, goalId));
       toast.success("Saved to your goals");
-    } catch {
-      toast.error("Could not save this goal. Please try again.");
+    } catch (error) {
+      console.error("Could not save AI savings goal", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorMessage: error instanceof Error ? error.message : "Unknown save error",
+      });
+      toast.error(
+        "Could not save this goal. Please try again; check the browser console if it continues.",
+      );
     } finally {
       setSavingId(null);
     }
@@ -521,7 +610,7 @@ export function SavingsPage() {
       <div className="page-content">
         <PageHeading
           title="Savings opportunities"
-          description="Estimated ways to use less, based on your appliance usage. Save any idea to Goals to track it."
+          description="Practical AI generated ideas for your appliances. Save an idea to Goals to track it."
           action={
             <Button variant="outline" onClick={() => setAdd(true)}>
               <Plus />
@@ -544,14 +633,29 @@ export function SavingsPage() {
         ) : (
           <>
             <p className="mb-5 text-[11px] leading-5 text-muted-foreground">
-              Cost estimates use {rate.source}. {energySourceSummary(appliances)}. Savings are
-              illustrative estimates, not guaranteed bill reductions.
+              Electricity rate context uses {rate.source}. {energySourceSummary(appliances)}. AI
+              suggestions do not include action-specific kWh or dollar savings estimates.
             </p>
-            {suggestions.length === 0 ? (
+            {!currentResult ? (
+              <EmptyState
+                icon={LoaderCircle}
+                title="Generating AI suggestions"
+                description="Getting a practical idea for each appliance with a monthly energy estimate."
+              />
+            ) : currentResult.status === "unavailable" ? (
               <EmptyState
                 icon={Leaf}
-                title="No savings estimates yet"
-                description="Set how often you use your appliances, then come back for ideas based on their estimated monthly kWh."
+                title="AI suggestions unavailable"
+                description={savingsSuggestionsErrorMessage(currentResult.reason)}
+                action={
+                  <Button onClick={() => setRetryCount((count) => count + 1)}>Try again</Button>
+                }
+              />
+            ) : eligibleAppliances.length === 0 ? (
+              <EmptyState
+                icon={Leaf}
+                title="Add a monthly energy estimate"
+                description="AI suggestions are generated for appliances with a valid monthly energy estimate."
                 action={
                   <Button asChild>
                     <Link to="/consumer/appliances">
@@ -559,6 +663,15 @@ export function SavingsPage() {
                       Set appliance usage
                     </Link>
                   </Button>
+                }
+              />
+            ) : suggestions.length === 0 ? (
+              <EmptyState
+                icon={Leaf}
+                title="No AI suggestions available"
+                description="The text model did not return valid suggestions for these appliances. Try again later."
+                action={
+                  <Button onClick={() => setRetryCount((count) => count + 1)}>Try again</Button>
                 }
               />
             ) : (
@@ -579,10 +692,8 @@ export function SavingsPage() {
                       </p>
                       <div className="saving-bottom">
                         <div>
-                          <strong>{formatKwh(suggestion.monthlyKwhSaved)}</strong>{" "}
-                          <small>kWh/mo</small>
                           <span className="mt-1 block text-[10px] text-muted-foreground">
-                            ≈ ${suggestion.monthlyCostSaved.toFixed(2)}/mo · {suggestion.difficulty}
+                            {suggestion.difficulty} · No reliable savings estimate
                           </span>
                         </div>
                         <Button
@@ -604,7 +715,6 @@ export function SavingsPage() {
                           )}
                         </Button>
                       </div>
-                      <p className="mt-3 text-[10px] text-muted-foreground">{suggestion.basis}</p>
                     </article>
                   );
                 })}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildSavingsSuggestions,
+  createSavingsSuggestions,
   costPerKwhFromRecords,
   DEFAULT_COST_PER_KWH,
   goalEntryFromSuggestion,
@@ -14,21 +14,11 @@ const appliance = (name: string, fields: Record<string, string>): WorkspaceEntry
   fields,
 });
 
-describe("Savings suggestions", () => {
+describe("AI savings suggestions", () => {
   it("uses a real bill rate when one is available", () => {
     const records: WorkspaceEntry[] = [
-      {
-        id: "jan",
-        kind: "usage",
-        name: "January",
-        fields: { consumption: "500", bill: "90" },
-      },
-      {
-        id: "feb",
-        kind: "usage",
-        name: "February",
-        fields: { consumption: "400", bill: "80" },
-      },
+      { id: "jan", kind: "usage", name: "January", fields: { consumption: "500", bill: "90" } },
+      { id: "feb", kind: "usage", name: "February", fields: { consumption: "400", bill: "80" } },
     ];
     expect(costPerKwhFromRecords(records)).toEqual({
       rate: 0.2,
@@ -36,60 +26,64 @@ describe("Savings suggestions", () => {
     });
   });
 
-  it("falls back to the default rate when no bill can be read", () => {
+  it("keeps the default electricity rate when no bill can be read", () => {
     expect(costPerKwhFromRecords([])).toEqual({
       rate: DEFAULT_COST_PER_KWH,
       source: `the default $${DEFAULT_COST_PER_KWH.toFixed(2)}/kWh estimate`,
     });
   });
 
-  it("turns an appliance's monthly estimate into an explainable suggestion", () => {
-    const suggestions = buildSavingsSuggestions(
-      [appliance("Refrigerator", { usage: "30", category: "Kitchen" })],
-      0.17,
-    );
+  it("uses generated advice only for appliances with a valid monthly energy estimate", () => {
+    const appliances = [
+      appliance("Kitchen refrigerator", { usage: "30", category: "Refrigerator" }),
+      appliance("Spare appliance", { power: "150" }),
+    ];
+    const suggestions = createSavingsSuggestions(appliances, [
+      {
+        applianceId: "kitchen-refrigerator",
+        title: "Check the door seal",
+        detail: "Inspect the refrigerator door seal so cool air stays inside.",
+        difficulty: "Easy",
+      },
+      {
+        applianceId: "spare-appliance",
+        title: "Adjust its settings",
+        detail: "Use an efficient setting on the appliance.",
+        difficulty: "Easy",
+      },
+    ]);
+
     expect(suggestions).toHaveLength(1);
     expect(suggestions[0]).toMatchObject({
-      title: "Dial in the refrigerator temperature",
-      monthlyKwhSaved: 3,
-      monthlyCostSaved: 0.51,
-      applianceName: "Refrigerator",
-      difficulty: "Easy",
+      id: "kitchen-refrigerator:ai",
+      applianceName: "Kitchen refrigerator",
+      title: "Check the door seal",
     });
+    expect(suggestions[0]).not.toHaveProperty("monthlyKwhSaved");
+    expect(suggestions[0]).not.toHaveProperty("monthlyCostSaved");
   });
 
-  it("skips appliances without a monthly estimate", () => {
-    expect(buildSavingsSuggestions([appliance("Refrigerator", { power: "150" })])).toEqual([]);
-  });
-
-  it("sorts the largest estimated savings first", () => {
-    const suggestions = buildSavingsSuggestions(
+  it("saves an AI suggestion as an unquantified goal", () => {
+    const [suggestion] = createSavingsSuggestions(
+      [appliance("Kitchen refrigerator", { usage: "30", category: "Refrigerator" })],
       [
-        appliance("Desk lamp", { usage: "10", category: "Lighting" }),
-        appliance("Refrigerator", { usage: "30", category: "Kitchen" }),
+        {
+          applianceId: "kitchen-refrigerator",
+          title: "Check the door seal",
+          detail: "Inspect the refrigerator door seal so cool air stays inside.",
+          difficulty: "Easy",
+        },
       ],
-      0.17,
     );
-    expect(suggestions.map((suggestion) => suggestion.title)).toEqual([
-      "Switch the remaining bulbs to LED",
-      "Dial in the refrigerator temperature",
-    ]);
-  });
-
-  it("saves a suggestion as a goal with a share of total estimated use", () => {
-    const [suggestion] = buildSavingsSuggestions(
-      [appliance("Refrigerator", { usage: "30", category: "Kitchen" })],
-      0.17,
-    );
-    if (!suggestion) throw new Error("Missing suggestion");
+    if (!suggestion) throw new Error("Missing generated suggestion");
     const goal = goalEntryFromSuggestion(suggestion, 60, "goal-1");
     expect(goal.kind).toBe("goal");
     expect(goal.name).toBe(suggestion.title);
     expect(goal.fields).toMatchObject({
       suggestionId: suggestion.id,
-      monthlyKwh: "3.00",
-      monthlyCost: "0.51",
-      target: "5.0",
+      monthlyKwh: "",
+      monthlyCost: "",
+      target: "",
       status: "Active",
     });
   });
