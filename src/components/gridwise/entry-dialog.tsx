@@ -159,11 +159,9 @@ export function EntryDialog({
       } else {
         next["usage"] = (annual / 12).toFixed(1);
         next["usageBasis"] =
-          result.annualEnergySource === "model-reference-ai"
-            ? "Annual model recall divided by 12; unverified and not your household use"
-            : result.annualEnergySource === "energy-star-catalog"
-              ? "Annual ENERGY STAR rating divided by 12; not your household use"
-              : "Annual photo rating divided by 12; not measured household use";
+          result.annualEnergySource === "energy-star-catalog"
+            ? "Annual ENERGY STAR rating divided by 12; not your household use"
+            : "Annual photo rating divided by 12; not measured household use";
       }
       next["identificationConfidence"] = result.confidence;
       next["identificationEvidence"] = result.evidence ?? "";
@@ -201,8 +199,12 @@ export function EntryDialog({
       toast.success(`${entry ? "Updated" : "Added"} ${definition.label}`);
       onSaved?.(savedEntry);
       onClose();
-    } catch {
-      toast.error(`Could not save ${definition.label}. Please try again.`);
+    } catch (error) {
+      toast.error(
+        kind === "goal" && error instanceof Error
+          ? error.message
+          : `Could not save ${definition.label}. Please try again.`,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -224,7 +226,7 @@ export function EntryDialog({
           </DialogTitle>
           <DialogDescription>
             {kind === "appliance"
-              ? "Add a photo to fill this in for you, choose a device preset, or enter your own details. Appliances are saved in this browser."
+              ? "Photograph the appliance information sticker or rating label to extract readable details. Review and edit every suggested field before saving. Appliances are saved in this browser."
               : "Enter your own details. Entries stay in this session only."}
           </DialogDescription>
         </DialogHeader>

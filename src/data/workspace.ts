@@ -1,5 +1,8 @@
 import { applianceCategories } from "./appliance-presets";
 
+/** Client-side, browser-local safeguard; account-wide enforcement needs backend storage. */
+export const MAX_NEW_GOALS_PER_DAY = 5;
+
 export type EntryKind =
   "appliance" | "usage" | "saving" | "goal" | "asset" | "connection" | "scenario" | "report";
 export type WorkspaceEntry = {
@@ -12,7 +15,8 @@ export type WorkspaceState = { entries: WorkspaceEntry[] };
 export type WorkspaceAction =
   | { type: "save"; entry: WorkspaceEntry }
   | { type: "remove"; id: string }
-  | { type: "replaceAppliances"; entries: WorkspaceEntry[] };
+  | { type: "replaceAppliances"; entries: WorkspaceEntry[] }
+  | { type: "replaceGoals"; entries: WorkspaceEntry[] };
 export function createWorkspaceState(): WorkspaceState {
   return { entries: [] };
 }
@@ -22,6 +26,14 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       entries: [
         ...state.entries.filter((entry) => entry.kind !== "appliance"),
         ...action.entries.filter((entry) => entry.kind === "appliance"),
+      ],
+    };
+  }
+  if (action.type === "replaceGoals") {
+    return {
+      entries: [
+        ...state.entries.filter((entry) => entry.kind !== "goal"),
+        ...action.entries.filter((entry) => entry.kind === "goal"),
       ],
     };
   }

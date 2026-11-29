@@ -36,7 +36,7 @@ use the editor.
 - Active workspace routes use `consumer-workspace.tsx` and `grid-workspace.tsx`, with empty records and field definitions in `src/data/workspace.ts`; do not reattach the legacy mock-data views.
 - Keep consumer and engineering views in distinct themed shells, with semantic OKLCH tokens in `src/styles.css`; this keeps the two experiences consistent without mixing theme values.
 - Load the Three.js city scene lazily behind ClientOnly; browser-dependent graphics must not enter server rendering.
-- Store non-account workspace records in a root-mounted React context and retain edits during navigation. Appliances and display names use authenticated, owner-only Cloud records so they persist across sessions and devices; timers and other entries remain session-only.
+- Store non-account workspace records in a root-mounted React context and retain edits during navigation. Appliances, display names, and goals persist in this browser across reloads; timers and other workspace entries remain session-only.
 - Scenario entries are user-authored configurations only; public weather may supply location context, but never create invented simulation results or run electrical engines.
 - City selection lives in root-mounted CityProvider; live public geocoding, OpenStreetMap geometry and Open-Meteo weather run through validated read-only `city.functions.ts` requests, with no utility-data completeness claims.
 - Both city diagrams use `projectPoint` and clipped OSM footprints; heights and roofs missing from public mapping remain explicitly estimated, and licensed house models represent manually created residential assets only.

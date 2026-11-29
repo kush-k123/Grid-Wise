@@ -15,10 +15,47 @@ import {
   type WorkspaceAction,
   type WorkspaceEntry,
   type WorkspaceState,
+  MAX_NEW_GOALS_PER_DAY,
 } from "@/data/workspace";
 import { browserStorage, loadEngineerEntries, saveEngineerEntries } from "@/data/workspace-storage";
 
 const APPLIANCES_KEY = "gridwise:appliances:v1";
+const GOALS_KEY = "gridwise:goals:v1";
+const GOAL_CREATION_LOG_KEY = "gridwise:goal-creations:v1";
+
+type GoalCreationLog = { day: string; count: number };
+
+function localDayKey(date = new Date()): string {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function readGoalCreationLog(): GoalCreationLog {
+  const today = localDayKey();
+  const raw = window.localStorage.getItem(GOAL_CREATION_LOG_KEY);
+  if (!raw) return { day: today, count: 0 };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "day" in parsed &&
+      parsed.day === today &&
+      "count" in parsed &&
+      typeof parsed.count === "number" &&
+      Number.isInteger(parsed.count) &&
+      parsed.count >= 0
+    ) {
+      return { day: today, count: parsed.count };
+    }
+    return { day: today, count: 0 };
+  } catch {
+    throw new Error("The daily goal limit could not be checked in this browser.");
+  }
+}
 
 function readLocalAppliances(): WorkspaceEntry[] {
   try {
@@ -43,6 +80,31 @@ function readLocalAppliances(): WorkspaceEntry[] {
 
 function writeLocalAppliances(entries: WorkspaceEntry[]) {
   window.localStorage.setItem(APPLIANCES_KEY, JSON.stringify(entries));
+}
+
+function readLocalGoals(): WorkspaceEntry[] {
+  try {
+    const raw = window.localStorage.getItem(GOALS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (entry): entry is WorkspaceEntry =>
+        Boolean(entry) &&
+        typeof entry === "object" &&
+        entry.kind === "goal" &&
+        typeof entry.id === "string" &&
+        typeof entry.name === "string" &&
+        Boolean(entry.fields) &&
+        typeof entry.fields === "object" &&
+        !Array.isArray(entry.fields),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalGoals(entries: WorkspaceEntry[]) {
+  window.localStorage.setItem(GOALS_KEY, JSON.stringify(entries));
 }
 
 type WorkspaceContextValue = {
@@ -104,12 +166,57 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    dispatch({ type: "replaceGoals", entries: readLocalGoals() });
+  }, []);
+
+  useEffect(() => {
     if (!engineerHydrated) return;
     const storage = browserStorage();
     if (storage) saveEngineerEntries(storage, state.entries);
   }, [engineerHydrated, state.entries]);
 
   const saveEntry = useCallback(async (entry: WorkspaceEntry) => {
+    if (entry.kind === "goal") {
+      const entries = readLocalGoals();
+      const saved = { ...entry, name: entry.name.trim() };
+      const isNewGoal = !entries.some((candidate) => candidate.id === saved.id);
+      const updated = !isNewGoal
+        ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
+        : [...entries, saved];
+
+      let previousCreationLog: string | null = null;
+      try {
+        if (isNewGoal) {
+          previousCreationLog = window.localStorage.getItem(GOAL_CREATION_LOG_KEY);
+          const log = readGoalCreationLog();
+          if (log.count >= MAX_NEW_GOALS_PER_DAY) {
+            throw new Error(
+              `You reached the limit of ${MAX_NEW_GOALS_PER_DAY} new goals in this browser today. Edits and progress updates are still available.`,
+            );
+          }
+          window.localStorage.setItem(
+            GOAL_CREATION_LOG_KEY,
+            JSON.stringify({ day: log.day, count: log.count + 1 }),
+          );
+        }
+        writeLocalGoals(updated);
+      } catch (error) {
+        if (isNewGoal) {
+          try {
+            if (previousCreationLog === null) window.localStorage.removeItem(GOAL_CREATION_LOG_KEY);
+            else window.localStorage.setItem(GOAL_CREATION_LOG_KEY, previousCreationLog);
+          } catch {
+            // Keep the original save error if local rollback is unavailable.
+          }
+        }
+        if (error instanceof Error && error.message.startsWith("You reached the limit"))
+          throw error;
+        throw new Error("This goal could not be saved in this browser.", { cause: error });
+      }
+      dispatch({ type: "save", entry: saved });
+      return;
+    }
+
     if (entry.kind !== "appliance") {
       dispatch({ type: "save", entry });
       return;
@@ -147,6 +254,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           throw error;
         } finally {
           setApplianceSaving(false);
+        }
+      } else if (entry?.kind === "goal") {
+        try {
+          writeLocalGoals(readLocalGoals().filter((candidate) => candidate.id !== id));
+        } catch (error) {
+          throw new Error("This goal could not be removed from this browser.", { cause: error });
         }
       }
 

@@ -62,7 +62,6 @@ export function AppliancePhotoScan({
   const [identification, setIdentification] = useState<ApplianceIdentification | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [drag, setDrag] = useState(false);
-  const [stickerPhoto, setStickerPhoto] = useState(false);
   const identify = useServerFn(identifyAppliance);
 
   useEffect(() => {
@@ -121,23 +120,14 @@ export function AppliancePhotoScan({
       });
       setIdentification(result);
       onApply(result);
-      if (
-        result.ratedPowerW === null &&
-        (stickerLocation || result.category || result.manufacturer || result.model)
-      ) {
+      if (!result.manufacturer && !result.model) {
         toast.info(
-          stickerPhoto
-            ? "No wattage could be read. Try a sharper, straight-on photo of the full information sticker."
-            : "The rated power is still missing. Take a photo of the information sticker using the location guide below.",
+          "Review the extracted fields below. Unreadable details are left blank and can be entered manually.",
         );
-      } else if (!result.manufacturer && !result.model) {
-        toast.info(
-          "No clear make or model found. Review the category and fill in the rest yourself.",
-        );
+      } else if (result.ratedPowerW === null) {
+        toast.info("Review the editable suggestions below. Unreadable details are left blank.");
       } else {
-        toast.success(
-          "Photo analyzed. The details below were filled in — review them before saving.",
-        );
+        toast.success("Photo analyzed. Review the editable details below before saving.");
       }
     } catch (error) {
       toast.error(formatScanError(error));
@@ -164,7 +154,6 @@ export function AppliancePhotoScan({
         onDrop={(e) => {
           e.preventDefault();
           setDrag(false);
-          setStickerPhoto(Boolean(stickerLocation));
           pick(e.dataTransfer.files[0]);
         }}
       >
@@ -179,12 +168,12 @@ export function AppliancePhotoScan({
         )}
         <div>
           <h2 className="max-w-full break-words text-sm">
-            {file ?? "Identify an appliance from a photo"}
+            {file ?? "Photograph the appliance information sticker or rating label"}
           </h2>
           <p className="mt-1">
             {file
-              ? `${stickerPhoto ? "Sticker photo" : "Photo"} selected · Ready to upload`
-              : "Optional · Drag a photo here or choose one from your device"}
+              ? "Label photo selected · Ready to upload"
+              : "Include the full label and any values marked W, watts, V, or volts."}
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -193,12 +182,11 @@ export function AppliancePhotoScan({
             size="sm"
             disabled={analyzing}
             onClick={() => {
-              setStickerPhoto(false);
               input.current?.click();
             }}
           >
             <UploadCloud />
-            Choose photo
+            Choose label photo
           </Button>
           <Button
             type="button"
@@ -206,12 +194,11 @@ export function AppliancePhotoScan({
             variant="outline"
             disabled={analyzing}
             onClick={() => {
-              setStickerPhoto(false);
               camera.current?.click();
             }}
           >
             <Camera />
-            Take photo
+            Take label photo
           </Button>
         </div>
         <p>JPG, PNG, WebP · Up to 5 MB</p>
@@ -245,7 +232,7 @@ export function AppliancePhotoScan({
         onClick={analyzePhoto}
       >
         <ScanLine />
-        {analyzing ? "Uploading and analyzing…" : "Upload and identify appliance"}
+        {analyzing ? "Uploading and analyzing…" : "Upload and read label"}
       </Button>
       <p className="text-[10px] text-muted-foreground leading-5 mt-2">
         The photo is sent to the server and AI service for analysis. GridWise does not save it to
@@ -257,47 +244,14 @@ export function AppliancePhotoScan({
           <div className="flex items-start gap-3">
             <ScanLine size={18} className="mt-0.5 shrink-0 text-primary" />
             <div className="min-w-0">
-              <h3 className="text-sm font-medium">We still need the rated power</h3>
+              <h3 className="text-sm font-medium">Information sticker photo tip</h3>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Take a clear photo of the information sticker on your {applianceLabel}. Include the
-                whole sticker and any value marked W or watts.
+                Photograph the full information sticker or rating label on your {applianceLabel}.
+                Keep the text in focus and include any values marked W, watts, V, or volts.
               </p>
               <p className="mt-2 text-xs leading-5">
                 <strong>Where to look:</strong> {stickerLocation}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={analyzing}
-                  onClick={() => {
-                    setStickerPhoto(true);
-                    camera.current?.click();
-                  }}
-                >
-                  <Camera />
-                  Take sticker photo
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={analyzing}
-                  onClick={() => {
-                    setStickerPhoto(true);
-                    input.current?.click();
-                  }}
-                >
-                  <UploadCloud />
-                  Choose sticker photo
-                </Button>
-                {stickerPhoto && photoFile && (
-                  <Button type="button" size="sm" disabled={analyzing} onClick={analyzePhoto}>
-                    <ScanLine />
-                    {analyzing ? "Analyzing sticker…" : `Upload & scan ${file ?? "sticker"}`}
-                  </Button>
-                )}
-              </div>
             </div>
           </div>
         </div>
@@ -308,31 +262,44 @@ export function AppliancePhotoScan({
           <p className="text-xs font-medium break-words">{identified}</p>
           <p className="text-muted-foreground text-[11px] mt-1 leading-5">
             {identification.evidence ??
-              "Show the whole appliance and its brand for the best result."}
+              "Review the extracted text and the editable appliance fields below."}
           </p>
           <span className="badge good mt-2">{identification.confidence} confidence</span>
           {identification.ratedPowerW !== null && (
             <p className="mt-2 text-[11px] leading-5">
               Rated power suggestion: {identification.ratedPowerW} W ·{" "}
               {identification.ratedPowerSource === "energy-star-catalog"
-                ? "matched in the linked ENERGY STAR catalog"
-                : identification.ratedPowerSource === "photo-analysis"
-                  ? "suggested from photo analysis; confirm on the information sticker"
-                  : identification.ratedPowerSource === "model-reference-ai"
-                    ? "AI model recall only; no live source was checked. Confirm on the information sticker."
-                    : "source not confirmed; check the information sticker"}
+                ? "from the linked ENERGY STAR catalog"
+                : "read from the photo; confirm against the rating label"}
             </p>
           )}
-          {(identification.annualEnergySource === "model-reference-ai" ||
-            identification.voltageSource === "model-reference-ai") && (
-            <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-              {identification.annualEnergySource === "model-reference-ai" &&
-                `Annual energy suggestion: ${identification.annualEnergyKwh} kWh/year. `}
-              {identification.voltageSource === "model-reference-ai" &&
-                `Voltage suggestion: ${identification.voltageV} V. `}
-              These are AI model recall only; no live source was checked. Verify them on the
-              information sticker.
-            </p>
+          {identification.ratedPowerW === null && (
+            <div className="mt-3 rounded-md border border-border bg-accent/40 p-3" role="note">
+              <p className="text-[11px] leading-5">
+                No rating value could be read from this image. Review the editable fields in the
+                appliance form; if the label is blurry or incomplete, you can optionally retake it.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={analyzing}
+                  onClick={() => camera.current?.click()}
+                >
+                  <Camera /> Retake label photo
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={analyzing}
+                  onClick={() => input.current?.click()}
+                >
+                  <UploadCloud /> Choose another photo
+                </Button>
+              </div>
+            </div>
           )}
           {identification.catalogMatch ? (
             <div className="mt-2 text-[11px]">
@@ -372,9 +339,8 @@ export function AppliancePhotoScan({
             </div>
           ) : (
             <p className="text-muted-foreground text-[11px] mt-2 leading-5">
-              No matching product record was found in the supported ENERGY STAR catalogs. A model
-              recall is not a live source lookup; verify suggested electrical values on the
-              information sticker before relying on them.
+              No matching product record was found in the supported ENERGY STAR catalogs. Any
+              details not readable in the photo remain blank for you to enter or edit.
             </p>
           )}
         </div>

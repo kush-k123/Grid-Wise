@@ -25,6 +25,7 @@ import { Route as AuthenticatedConsumerAppliancesRouteImport } from './routes/_a
 import { Route as AuthenticatedConsumerBreakdownRouteImport } from './routes/_authenticated/consumer_.breakdown'
 import { Route as AuthenticatedConsumerGoalsRouteImport } from './routes/_authenticated/consumer_.goals'
 import { Route as AuthenticatedConsumerHistoryRouteImport } from './routes/_authenticated/consumer_.history'
+import { Route as AuthenticatedConsumerHomeEnergyRouteImport } from './routes/_authenticated/consumer_.home-energy'
 import { Route as AuthenticatedConsumerSavingsRouteImport } from './routes/_authenticated/consumer_.savings'
 
 const IndexRoute = IndexRouteImport.update({
@@ -110,6 +111,12 @@ const AuthenticatedConsumerHistoryRoute =
     path: '/consumer/history',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedConsumerHomeEnergyRoute =
+  AuthenticatedConsumerHomeEnergyRouteImport.update({
+    id: '/consumer_/home-energy',
+    path: '/consumer/home-energy',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedConsumerSavingsRoute =
   AuthenticatedConsumerSavingsRouteImport.update({
     id: '/consumer_/savings',
@@ -133,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/consumer/breakdown': typeof AuthenticatedConsumerBreakdownRoute
   '/consumer/goals': typeof AuthenticatedConsumerGoalsRoute
   '/consumer/history': typeof AuthenticatedConsumerHistoryRoute
+  '/consumer/home-energy': typeof AuthenticatedConsumerHomeEnergyRoute
   '/consumer/savings': typeof AuthenticatedConsumerSavingsRoute
 }
 export interface FileRoutesByTo {
@@ -151,6 +159,7 @@ export interface FileRoutesByTo {
   '/consumer/breakdown': typeof AuthenticatedConsumerBreakdownRoute
   '/consumer/goals': typeof AuthenticatedConsumerGoalsRoute
   '/consumer/history': typeof AuthenticatedConsumerHistoryRoute
+  '/consumer/home-energy': typeof AuthenticatedConsumerHomeEnergyRoute
   '/consumer/savings': typeof AuthenticatedConsumerSavingsRoute
 }
 export interface FileRoutesById {
@@ -171,6 +180,7 @@ export interface FileRoutesById {
   '/_authenticated/consumer_/breakdown': typeof AuthenticatedConsumerBreakdownRoute
   '/_authenticated/consumer_/goals': typeof AuthenticatedConsumerGoalsRoute
   '/_authenticated/consumer_/history': typeof AuthenticatedConsumerHistoryRoute
+  '/_authenticated/consumer_/home-energy': typeof AuthenticatedConsumerHomeEnergyRoute
   '/_authenticated/consumer_/savings': typeof AuthenticatedConsumerSavingsRoute
 }
 export interface FileRouteTypes {
@@ -191,6 +201,7 @@ export interface FileRouteTypes {
     | '/consumer/breakdown'
     | '/consumer/goals'
     | '/consumer/history'
+    | '/consumer/home-energy'
     | '/consumer/savings'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/consumer/breakdown'
     | '/consumer/goals'
     | '/consumer/history'
+    | '/consumer/home-energy'
     | '/consumer/savings'
   id:
     | '__root__'
@@ -228,6 +240,7 @@ export interface FileRouteTypes {
     | '/_authenticated/consumer_/breakdown'
     | '/_authenticated/consumer_/goals'
     | '/_authenticated/consumer_/history'
+    | '/_authenticated/consumer_/home-energy'
     | '/_authenticated/consumer_/savings'
   fileRoutesById: FileRoutesById
 }
@@ -359,6 +372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConsumerHistoryRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/consumer_/home-energy': {
+      id: '/_authenticated/consumer_/home-energy'
+      path: '/consumer/home-energy'
+      fullPath: '/consumer/home-energy'
+      preLoaderRoute: typeof AuthenticatedConsumerHomeEnergyRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/consumer_/savings': {
       id: '/_authenticated/consumer_/savings'
       path: '/consumer/savings'
@@ -375,6 +395,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConsumerBreakdownRoute: typeof AuthenticatedConsumerBreakdownRoute
   AuthenticatedConsumerGoalsRoute: typeof AuthenticatedConsumerGoalsRoute
   AuthenticatedConsumerHistoryRoute: typeof AuthenticatedConsumerHistoryRoute
+  AuthenticatedConsumerHomeEnergyRoute: typeof AuthenticatedConsumerHomeEnergyRoute
   AuthenticatedConsumerSavingsRoute: typeof AuthenticatedConsumerSavingsRoute
 }
 
@@ -384,6 +405,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConsumerBreakdownRoute: AuthenticatedConsumerBreakdownRoute,
   AuthenticatedConsumerGoalsRoute: AuthenticatedConsumerGoalsRoute,
   AuthenticatedConsumerHistoryRoute: AuthenticatedConsumerHistoryRoute,
+  AuthenticatedConsumerHomeEnergyRoute: AuthenticatedConsumerHomeEnergyRoute,
   AuthenticatedConsumerSavingsRoute: AuthenticatedConsumerSavingsRoute,
 }
 

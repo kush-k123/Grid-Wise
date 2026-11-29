@@ -1,22 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import {
-  Activity,
   ArrowDownLeft,
   ArrowRight,
   Bell,
-  ChartNoAxesCombined,
   ChevronDown,
   Cpu,
   FileText,
   Gauge,
   Home,
   LayoutDashboard,
-  Leaf,
   MapPin,
   Network,
-  ScanLine,
   Settings,
-  Target,
   UserRound,
   Wrench,
   Zap,
@@ -66,8 +61,8 @@ export function SiteHeader() {
           <Link to="/judges">For Judges</Link>
         </div>
         <Button asChild variant="heroOutline" className="nav-cta">
-          <Link to="/consumer/appliances">
-            My appliances <ArrowRight />
+          <Link to="/consumer/home-energy">
+            Home Energy <ArrowRight />
           </Link>
         </Button>
       </nav>
@@ -88,11 +83,7 @@ export function Footer() {
 }
 const consumerNav = [
   { name: "Overview", path: "/consumer", icon: LayoutDashboard },
-  { name: "My Appliances", path: "/consumer/appliances", icon: ScanLine },
-  { name: "Energy Breakdown", path: "/consumer/breakdown", icon: ChartNoAxesCombined },
-  { name: "Savings Opportunities", path: "/consumer/savings", icon: Leaf },
-  { name: "Usage History", path: "/consumer/history", icon: Activity },
-  { name: "Goals", path: "/consumer/goals", icon: Target },
+  { name: "Home Energy", path: "/consumer/home-energy", icon: Zap },
 ] as const;
 const engineerNav = [
   { name: "Electricity map", path: "/engineer", icon: MapPin },
@@ -106,15 +97,18 @@ export function AppShell({
   mode,
   children,
   title,
+  embedded = false,
 }: {
   mode: "consumer" | "engineer";
   children: ReactNode;
   title: string;
+  embedded?: boolean;
 }) {
   const [dialog, setDialog] = useState<"profile" | "notifications" | null>(null);
   const engineer = mode === "engineer";
   const { dataset } = useCity();
   const { profile } = useAuth();
+  if (embedded) return <>{children}</>;
   return (
     <div className={`app-shell ${engineer ? "dark grid-shell" : ""}`}>
       <aside className="app-sidebar">

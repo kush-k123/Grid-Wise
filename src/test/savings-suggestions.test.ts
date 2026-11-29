@@ -14,7 +14,7 @@ const appliance = (name: string, fields: Record<string, string>): WorkspaceEntry
   fields,
 });
 
-describe("AI savings suggestions", () => {
+describe("estimated savings scenarios", () => {
   it("uses a real bill rate when one is available", () => {
     const records: WorkspaceEntry[] = [
       { id: "jan", kind: "usage", name: "January", fields: { consumption: "500", bill: "90" } },
@@ -33,47 +33,45 @@ describe("AI savings suggestions", () => {
     });
   });
 
-  it("uses generated advice only for appliances with a valid monthly energy estimate", () => {
+  it("creates quantified estimates only for appliances with a usable monthly estimate", () => {
     const appliances = [
-      appliance("Kitchen refrigerator", { usage: "30", category: "Refrigerator" }),
+      appliance("Countertop oven", { usage: "30", category: "Cooking" }),
       appliance("Spare appliance", { power: "150" }),
     ];
-    const suggestions = createSavingsSuggestions(appliances, [
-      {
-        applianceId: "kitchen-refrigerator",
-        title: "Check the door seal",
-        detail: "Inspect the refrigerator door seal so cool air stays inside.",
-        difficulty: "Easy",
-      },
-      {
-        applianceId: "spare-appliance",
-        title: "Adjust its settings",
-        detail: "Use an efficient setting on the appliance.",
-        difficulty: "Easy",
-      },
-    ]);
+    const suggestions = createSavingsSuggestions(appliances, 0.2);
 
     expect(suggestions).toHaveLength(1);
     expect(suggestions[0]).toMatchObject({
-      id: "kitchen-refrigerator:ai",
-      applianceName: "Kitchen refrigerator",
-      title: "Check the door seal",
+      id: "countertop-oven:estimated-reduction",
+      applianceName: "Countertop oven",
+      monthlyKwhSaved: 3,
+      monthlyCostSaved: 0.6,
+      electricityRate: 0.2,
     });
-    expect(suggestions[0]).not.toHaveProperty("monthlyKwhSaved");
-    expect(suggestions[0]).not.toHaveProperty("monthlyCostSaved");
+    expect(suggestions[0]?.assumption).toContain("10% reduction");
   });
 
-  it("saves an AI suggestion as an unquantified goal", () => {
+  it("uses saved cycle counts and usage to estimate a direct reduction", () => {
     const [suggestion] = createSavingsSuggestions(
-      [appliance("Kitchen refrigerator", { usage: "30", category: "Refrigerator" })],
       [
-        {
-          applianceId: "kitchen-refrigerator",
-          title: "Check the door seal",
-          detail: "Inspect the refrigerator door seal so cool air stays inside.",
-          difficulty: "Easy",
-        },
+        appliance("Dishwasher", {
+          category: "Dishwasher",
+          power: "1200",
+          usageFrequency: "monthly",
+          usageTimesPerPeriod: "8",
+          usageHoursPerUse: "0.5",
+        }),
       ],
+      0.2,
+    );
+    expect(suggestion?.monthlyKwhSaved).toBeCloseTo(2.6, 1);
+    expect(suggestion?.title).toContain("one fewer cycle each week");
+  });
+
+  it("saves the scenario estimates and assumptions with a goal", () => {
+    const [suggestion] = createSavingsSuggestions(
+      [appliance("Countertop oven", { usage: "30", category: "Cooking" })],
+      0.2,
     );
     if (!suggestion) throw new Error("Missing generated suggestion");
     const goal = goalEntryFromSuggestion(suggestion, 60, "goal-1");
@@ -81,10 +79,11 @@ describe("AI savings suggestions", () => {
     expect(goal.name).toBe(suggestion.title);
     expect(goal.fields).toMatchObject({
       suggestionId: suggestion.id,
-      monthlyKwh: "",
-      monthlyCost: "",
-      target: "",
+      monthlyKwh: "3",
+      monthlyCost: "0.6",
+      target: "5.0",
       status: "Active",
     });
+    expect(goal.fields["basis"]).toContain("10% reduction");
   });
 });

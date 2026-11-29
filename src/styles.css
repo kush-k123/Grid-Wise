@@ -749,6 +749,21 @@
   position: relative;
   height: 170px;
 }
+.overview-chart-wrap {
+  position: relative;
+  height: 190px;
+  min-width: 0;
+}
+.expanded-chart-wrap {
+  position: relative;
+  width: 100%;
+  height: 320px;
+  min-width: 0;
+}
+.energy-chart-dialog {
+  width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
 .donut-center {
   position: absolute;
   inset: 0;
@@ -764,6 +779,14 @@
 .donut-center span {
   color: var(--muted-foreground);
   font-size: 10px;
+}
+@media (max-width: 767px) {
+  .expanded-chart-wrap {
+    height: 250px;
+  }
+  .energy-chart-dialog {
+    padding: 1.25rem;
+  }
 }
 .workspace {
   display: grid;
