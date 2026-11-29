@@ -136,6 +136,7 @@ export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
       { key: "to", label: "To asset", required: true },
       { key: "voltage", label: "Voltage (kV)", type: "number" },
       { key: "ratingMw", label: "Rated capacity (MW)", type: "number" },
+      { key: "lengthKm", label: "Length (km, optional)", type: "number" },
     ],
   },
   scenario: {
