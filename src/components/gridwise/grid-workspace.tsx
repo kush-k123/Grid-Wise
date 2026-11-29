@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { AppShell, PageHeading, PanelTitle } from "./shared";
 import { EntryDialog } from "./entry-dialog";
 import { EmptyState, EntriesList, EntryActions } from "./user-entries";
+import { GridBalancePanel } from "./grid-balance-panel";
 import { useWorkspace } from "./workspace-store";
 import type { EntryKind, WorkspaceEntry } from "@/data/workspace";
 import { useCity } from "./city-store";
@@ -387,6 +388,7 @@ export function AssetsPage() {
             description="Connect the assets in your grid."
           />
         </div>
+        <GridBalancePanel />
       </div>
     </AppShell>
   );
