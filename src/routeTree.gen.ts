@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as EngineerRouteImport } from './routes/engineer'
+import { Route as JudgesRouteImport } from './routes/judges'
 import { Route as AuthenticatedConsumerRouteImport } from './routes/_authenticated/consumer'
 import { Route as EngineerAssetsRouteImport } from './routes/engineer_.assets'
 import { Route as EngineerCityRouteImport } from './routes/engineer_.city'
@@ -49,6 +50,11 @@ const AuthRoute = AuthRouteImport.update({
 const EngineerRoute = EngineerRouteImport.update({
   id: '/engineer',
   path: '/engineer',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JudgesRoute = JudgesRouteImport.update({
+  id: '/judges',
+  path: '/judges',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedConsumerRoute = AuthenticatedConsumerRouteImport.update({
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/engineer': typeof EngineerRoute
+  '/judges': typeof JudgesRoute
   '/consumer': typeof AuthenticatedConsumerRoute
   '/engineer/assets': typeof EngineerAssetsRoute
   '/engineer/city': typeof EngineerCityRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/engineer': typeof EngineerRoute
+  '/judges': typeof JudgesRoute
   '/consumer': typeof AuthenticatedConsumerRoute
   '/engineer/assets': typeof EngineerAssetsRoute
   '/engineer/city': typeof EngineerCityRoute
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/engineer': typeof EngineerRoute
+  '/judges': typeof JudgesRoute
   '/_authenticated/consumer': typeof AuthenticatedConsumerRoute
   '/engineer_/assets': typeof EngineerAssetsRoute
   '/engineer_/city': typeof EngineerCityRoute
@@ -180,6 +189,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/auth'
     | '/engineer'
+    | '/judges'
     | '/consumer'
     | '/engineer/assets'
     | '/engineer/city'
@@ -198,6 +208,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/auth'
     | '/engineer'
+    | '/judges'
     | '/consumer'
     | '/engineer/assets'
     | '/engineer/city'
@@ -217,6 +228,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/auth'
     | '/engineer'
+    | '/judges'
     | '/_authenticated/consumer'
     | '/engineer_/assets'
     | '/engineer_/city'
@@ -237,6 +249,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AuthRoute: typeof AuthRoute
   EngineerRoute: typeof EngineerRoute
+  JudgesRoute: typeof JudgesRoute
   EngineerAssetsRoute: typeof EngineerAssetsRoute
   EngineerCityRoute: typeof EngineerCityRoute
   EngineerPowerFlowRoute: typeof EngineerPowerFlowRoute
@@ -280,6 +293,13 @@ declare module '@tanstack/react-router' {
       path: '/engineer'
       fullPath: '/engineer'
       preLoaderRoute: typeof EngineerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/judges': {
+      id: '/judges'
+      path: '/judges'
+      fullPath: '/judges'
+      preLoaderRoute: typeof JudgesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/consumer': {
@@ -396,6 +416,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AuthRoute: AuthRoute,
   EngineerRoute: EngineerRoute,
+  JudgesRoute: JudgesRoute,
   EngineerAssetsRoute: EngineerAssetsRoute,
   EngineerCityRoute: EngineerCityRoute,
   EngineerPowerFlowRoute: EngineerPowerFlowRoute,
