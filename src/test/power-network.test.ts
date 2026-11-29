@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mappedOperators, operatorMatches, powerDetails, illustrativeFlow, providerSource } from "@/data/power-network";
+import {
+  mappedOperators,
+  operatorMatches,
+  powerDetails,
+  illustrativeFlow,
+  providerSource,
+} from "@/data/power-network";
 import type { CityFeature, CityDataset } from "@/data/city";
 const asset = (tags: Record<string, string>, kind: CityFeature["kind"] = "power"): CityFeature => ({
   id: "node/1",
@@ -13,8 +19,13 @@ const asset = (tags: Record<string, string>, kind: CityFeature["kind"] = "power"
 describe("Mapped electricity provider context", () => {
   const providerData = (features: CityFeature[]): CityDataset => ({
     city: { id: 1, name: "Austin", country: "US", region: "Texas", latitude: 30, longitude: -97 },
-    center: { lat: 30, lon: -97 }, radius: 600, features, weather: null,
-    sources: [], loadedAt: "", osmTimestamp: "",
+    center: { lat: 30, lon: -97 },
+    radius: 600,
+    features,
+    weather: null,
+    sources: [],
+    loadedAt: "",
+    osmTimestamp: "",
   });
   it("offers only provider names from the selected city dataset", () => {
     const austin = providerData([asset({ operator: "Austin Energy" })]);
@@ -30,7 +41,12 @@ describe("Mapped electricity provider context", () => {
     expect(providerSource(data, "Austin Energy")).toBe("node/2");
   });
   it("keeps a conceptual origin when the chosen provider has no mapped source", () => {
-    expect(providerSource(providerData([asset({ power: "line", owner: "Austin Energy" })]), "Austin Energy")).toBe("illustrative");
+    expect(
+      providerSource(
+        providerData([asset({ power: "line", owner: "Austin Energy" })]),
+        "Austin Energy",
+      ),
+    ).toBe("illustrative");
   });
   it("starts illustrative blue paths at the selected mapped provider connection", () => {
     const source = asset({ power: "substation", operator: "Austin Energy" });
@@ -65,7 +81,12 @@ describe("Mapped electricity provider context", () => {
     }));
     const flow = illustrativeFlow(providerData([source, ...homes]), source.id);
     expect(flow.paths).toHaveLength(160);
-    expect(flow.paths.map((path) => path.id)).toEqual(homes.slice(40).reverse().map((home) => home.id));
+    expect(flow.paths.map((path) => path.id)).toEqual(
+      homes
+        .slice(40)
+        .reverse()
+        .map((home) => home.id),
+    );
   });
   it("uses the midpoint of an open mapped line as the source", () => {
     const generator = {

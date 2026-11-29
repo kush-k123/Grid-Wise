@@ -12,7 +12,10 @@ import { findCatalogMatch } from "./energystar-catalog";
 
 export type { ApplianceIdentification, CatalogMatch } from "./appliance-scan-validation";
 
-type GatewayMessages = Extract<Parameters<typeof generateChatCompletion>[0], { model: "google/gemini-3.7-flash" }>["messages"];
+type GatewayMessages = Extract<
+  Parameters<typeof generateChatCompletion>[0],
+  { model: "google/gemini-3.7-flash" }
+>["messages"];
 
 async function runVisionOrTextCompletion(params: {
   messages: GatewayMessages;
@@ -59,7 +62,10 @@ async function runVisionOrTextCompletion(params: {
     });
   });
 
-  const endpoint = new URL("/v1beta/models/" + encodeURIComponent(model) + ":generateContent", "https://" + "generativelanguage." + "googleapis.com").toString();
+  const endpoint = new URL(
+    "/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+    "https://" + "generativelanguage." + "googleapis.com",
+  ).toString();
 
   const res = await fetch(endpoint, {
     method: "POST",
@@ -178,8 +184,14 @@ export const identifyAppliance = createServerFn({ method: "POST" })
           ids: error.ids,
           status: error.httpStatus,
         });
-        if (error.code === "configuration_error" || error.httpStatus === 401 || error.httpStatus === 403)
-          throw new Error("AI scan credentials are missing or invalid. Check server configuration.");
+        if (
+          error.code === "configuration_error" ||
+          error.httpStatus === 401 ||
+          error.httpStatus === 403
+        )
+          throw new Error(
+            "AI scan credentials are missing or invalid. Check server configuration.",
+          );
         if (error.httpStatus === 402)
           throw new Error("The AI scan service has run out of credits. Try again later.");
         if (error.httpStatus === 429)
@@ -252,20 +264,20 @@ export const identifyAppliance = createServerFn({ method: "POST" })
           ratedPowerSource:
             merged.ratedPowerW === null && specs.ratedPowerW !== null
               ? "model-reference-ai"
-: merged.ratedPowerSource,
-annualEnergyKwh: merged.annualEnergyKwh ?? specs.annualEnergyKwh,
-annualEnergySource:
-merged.annualEnergyKwh === null && specs.annualEnergyKwh !== null
-? "model-reference-ai"
-: merged.annualEnergySource,
-voltageV: merged.voltageV ?? specs.voltageV,
-voltageSource:
-merged.voltageV === null && specs.voltageV !== null
-? "model-reference-ai"
-: merged.voltageSource,
-evidence: evidence || null,
-});
-}
-}
-return merged;
-});
+              : merged.ratedPowerSource,
+          annualEnergyKwh: merged.annualEnergyKwh ?? specs.annualEnergyKwh,
+          annualEnergySource:
+            merged.annualEnergyKwh === null && specs.annualEnergyKwh !== null
+              ? "model-reference-ai"
+              : merged.annualEnergySource,
+          voltageV: merged.voltageV ?? specs.voltageV,
+          voltageSource:
+            merged.voltageV === null && specs.voltageV !== null
+              ? "model-reference-ai"
+              : merged.voltageSource,
+          evidence: evidence || null,
+        });
+      }
+    }
+    return merged;
+  });

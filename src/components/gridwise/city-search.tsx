@@ -2,7 +2,13 @@ import { useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { LoaderCircle, MapPin, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { searchCities, loadCity } from "@/lib/city.functions";
 import type { CityLocation } from "@/data/city";
 import { useCity } from "./city-store";
@@ -68,41 +74,61 @@ export function CitySearch() {
             ? `${dataset.city.name}, ${dataset.city.region || dataset.city.country}`
             : "Find a city"}
         </h2>
-        {dataset && (<div className="flex items-center gap-2"><Button variant="outline" onClick={() => setExpanded((value) => !value)} disabled={busy !== null}>{expanded ? "Cancel" : "Change city"}</Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="Clear city"
-            aria-label="Clear city"
-            disabled={busy !== null}
-            onClick={() => {
-              setDataset(null);
-              setError("");
-              setExpanded(false);
-              setResults([]);
-              setSearched(false);
-            }}
-          >
-            <X />
-          </Button></div>
+        {dataset && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setExpanded((value) => !value)}
+              disabled={busy !== null}
+            >
+              {expanded ? "Cancel" : "Change city"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Clear city"
+              aria-label="Clear city"
+              disabled={busy !== null}
+              onClick={() => {
+                setDataset(null);
+                setError("");
+                setExpanded(false);
+                setResults([]);
+                setSearched(false);
+              }}
+            >
+              <X />
+            </Button>
+          </div>
         )}
       </div>
-      {(!dataset || expanded) && <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
-        <input
-          aria-label="Search city"
-          placeholder="City name, e.g. Flower Mound"
-          value={query}
-          minLength={2}
-          maxLength={100}
-          required
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-w-0 flex-1 w-40 basis-full sm:basis-auto"
-        />
-        <Select value={radius} onValueChange={setRadius}><SelectTrigger aria-label="Mapped area" className="w-40"><SelectValue /></SelectTrigger><SelectContent className="dark grid-theme"><SelectItem value="350">700 m area</SelectItem><SelectItem value="600">1.2 km area</SelectItem><SelectItem value="800">1.6 km area</SelectItem></SelectContent></Select>
-        <Button type="submit" disabled={busy !== null}>
-          {busy === "search" ? <LoaderCircle className="animate-spin" /> : <Search />}Search
-        </Button>
-      </form>}
+      {(!dataset || expanded) && (
+        <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
+          <input
+            aria-label="Search city"
+            placeholder="City name, e.g. Flower Mound"
+            value={query}
+            minLength={2}
+            maxLength={100}
+            required
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-w-0 flex-1 w-40 basis-full sm:basis-auto"
+          />
+          <Select value={radius} onValueChange={setRadius}>
+            <SelectTrigger aria-label="Mapped area" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="dark grid-theme">
+              <SelectItem value="350">700 m area</SelectItem>
+              <SelectItem value="600">1.2 km area</SelectItem>
+              <SelectItem value="800">1.6 km area</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button type="submit" disabled={busy !== null}>
+            {busy === "search" ? <LoaderCircle className="animate-spin" /> : <Search />}Search
+          </Button>
+        </form>
+      )}
       {busy === "load" && (
         <p role="status" className="text-xs text-muted-foreground mt-4 flex gap-2 items-center">
           <LoaderCircle className="animate-spin" size={14} />

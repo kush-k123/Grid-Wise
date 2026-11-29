@@ -27,13 +27,19 @@ export type IllustrativeFlow = {
   homes: CityFeature[];
   paths: { id: string; points: [number, number][] }[];
 };
-export function illustrativeFlow(data: CityDataset, sourceId: string, providerIndex = -1): IllustrativeFlow {
+export function illustrativeFlow(
+  data: CityDataset,
+  sourceId: string,
+  providerIndex = -1,
+): IllustrativeFlow {
   const centerOf = (f: CityFeature): [number, number] => {
     const first = f.points[0];
     const last = f.points.at(-1);
     const closed =
       f.points.length > 2 && !!first && !!last && first.lat === last.lat && first.lon === last.lon;
-    const pts = (closed ? f.points.slice(0, -1) : f.points).map((p) => projectPoint(p, data.center));
+    const pts = (closed ? f.points.slice(0, -1) : f.points).map((p) =>
+      projectPoint(p, data.center),
+    );
     return [
       pts.reduce((s, p) => s + p[0], 0) / Math.max(pts.length, 1),
       pts.reduce((s, p) => s + p[1], 0) / Math.max(pts.length, 1),
@@ -41,8 +47,14 @@ export function illustrativeFlow(data: CityDataset, sourceId: string, providerIn
   };
   const sourceFeature = sourceCandidates(data).find((f) => f.id === sourceId);
   const entryPoints: [number, number][] = [
-    [-0.7, 0.7], [0.7, 0.7], [0.7, -0.7], [-0.7, -0.7],
-    [-0.85, 0], [0.85, 0], [0, 0.85], [0, -0.85],
+    [-0.7, 0.7],
+    [0.7, 0.7],
+    [0.7, -0.7],
+    [-0.7, -0.7],
+    [-0.85, 0],
+    [0.85, 0],
+    [0, 0.85],
+    [0, -0.85],
   ];
   const entry = entryPoints[Math.max(0, providerIndex) % entryPoints.length] || [-0.7, 0.7];
   const source: [number, number] = sourceFeature
@@ -61,18 +73,24 @@ export function illustrativeFlow(data: CityDataset, sourceId: string, providerIn
   const homes = nearestToSource(data.features.filter(isHome));
   // Missing residential tags must not erase the illustration. Unknown-use
   // footprints remain buildings, never claimed to be verified homes.
-  const destinations = homes.length ? homes : nearestToSource(data.features.filter(
-    (feature) => feature.kind === "building" &&
-      ["yes", ""].includes(feature.tags["building"] || "") && feature.points.length > 0,
-  ));
+  const destinations = homes.length
+    ? homes
+    : nearestToSource(
+        data.features.filter(
+          (feature) =>
+            feature.kind === "building" &&
+            ["yes", ""].includes(feature.tags["building"] || "") &&
+            feature.points.length > 0,
+        ),
+      );
   return {
     source,
     sourceFeature,
     homes,
     paths: destinations.map((f) => {
       const end = centerOf(f);
-      const bend: [number, number] = providerIndex >= 0 && providerIndex % 2 === 1
-        ? [end[0], source[1]] : [source[0], end[1]];
+      const bend: [number, number] =
+        providerIndex >= 0 && providerIndex % 2 === 1 ? [end[0], source[1]] : [source[0], end[1]];
       return { id: f.id, points: [source, bend, end] };
     }),
   };
@@ -96,7 +114,10 @@ export function providerSource(data: CityDataset, provider: string): string {
 }
 
 const normalizeOperator = (name: string) =>
-  name.toLowerCase().replace(/[^a-z]/g, "").replace(/electric$/, "");
+  name
+    .toLowerCase()
+    .replace(/[^a-z]/g, "")
+    .replace(/electric$/, "");
 
 export function operatorMatches(tag: string, provider: string): boolean {
   const a = normalizeOperator(tag);

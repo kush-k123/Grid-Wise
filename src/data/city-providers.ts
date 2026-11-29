@@ -18,7 +18,8 @@ export function researchedProviders(city: CityLocation): CityProviderOption[] {
     city.region !== "Texas" ||
     Math.abs(city.latitude - 33.015) > 0.15 ||
     Math.abs(city.longitude + 97.097) > 0.15
-  ) return [];
+  )
+    return [];
   return [
     {
       name: "Oncor",
@@ -35,17 +36,26 @@ export function researchedProviders(city: CityLocation): CityProviderOption[] {
   ];
 }
 
-export const flowerMoundProviderSource = "https://onepublicgrid.com/setup-utilities/texas/flower-mound";
+export const flowerMoundProviderSource =
+  "https://onepublicgrid.com/setup-utilities/texas/flower-mound";
 
 export function cityProviderOptions(data: CityDataset): CityProviderOption[] {
   const researched = researchedProviders(data.city);
-  const canonical = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "").replace(/electric$/, "");
+  const canonical = (name: string) =>
+    name
+      .toLowerCase()
+      .replace(/[^a-z]/g, "")
+      .replace(/electric$/, "");
   return [
     ...researched,
     ...mappedOperators(data.features)
-      .filter((name) => !researched.some((provider) => canonical(provider.name) === canonical(name)))
+      .filter(
+        (name) => !researched.some((provider) => canonical(provider.name) === canonical(name)),
+      )
       .map((name): CityProviderOption => ({
-        name, provenance: "mapped", role: "Mapped electrical operator / owner",
+        name,
+        provenance: "mapped",
+        role: "Mapped electrical operator / owner",
         url: "https://www.openstreetmap.org/",
       })),
   ];

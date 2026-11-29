@@ -56,12 +56,18 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
   let paths = flow.paths;
   let speed = 1;
   let description = "Baseline illustration";
-  if (scenario && ["Generator outage", "Transmission line outage", "Transformer overload"].includes(type || "")) {
+  if (
+    scenario &&
+    ["Generator outage", "Transmission line outage", "Transformer overload"].includes(type || "")
+  ) {
     const removed = Math.round(paths.length * fraction);
     const hit = affectedIndices(flow, removed, scope);
     paths = paths.filter((_, i) => !hit.has(i));
     description = `${removed} illustrative connections disabled in a region around the provider connection; not a predicted outage.${areaText}${durationText}`;
-  } else if (scenario && ["Heat wave", "Demand surge", "Increased EV adoption"].includes(type || "")) {
+  } else if (
+    scenario &&
+    ["Heat wave", "Demand surge", "Increased EV adoption"].includes(type || "")
+  ) {
     speed = 1 + fraction * 2;
     description = "Faster moving markers illustrate increased demand, not measured load.";
   } else if (scenario && type === "Increased solar generation") {
@@ -79,12 +85,24 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
       return { ...path, points: [start, [start[0], end[1]] as [number, number], end] };
     });
     description = `Short local paths illustrate battery support; storage locations are conceptual.${areaText}${durationText}`;
-  } else if (scenario) description = "This scenario has no defined visual effect. Choose a supported scenario type.";
-  return { flow: { ...flow, paths, animationSpeed: speed }, intensity, description, disabled: flow.paths.length - paths.length };
+  } else if (scenario)
+    description = "This scenario has no defined visual effect. Choose a supported scenario type.";
+  return {
+    flow: { ...flow, paths, animationSpeed: speed },
+    intensity,
+    description,
+    disabled: flow.paths.length - paths.length,
+  };
 }
 export function cityScenarios(entries: WorkspaceEntry[], cityId: number) {
-  return entries.filter((entry) => entry.kind === "scenario" && entry.fields["cityId"] === String(cityId));
+  return entries.filter(
+    (entry) => entry.kind === "scenario" && entry.fields["cityId"] === String(cityId),
+  );
 }
-export function selectedCityScenario(entries: WorkspaceEntry[], cityId: number, selectedId: string | null) {
+export function selectedCityScenario(
+  entries: WorkspaceEntry[],
+  cityId: number,
+  selectedId: string | null,
+) {
   return cityScenarios(entries, cityId).find((entry) => entry.id === selectedId);
 }

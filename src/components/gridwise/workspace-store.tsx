@@ -16,11 +16,7 @@ import {
   type WorkspaceEntry,
   type WorkspaceState,
 } from "@/data/workspace";
-import {
-  browserStorage,
-  loadEngineerEntries,
-  saveEngineerEntries,
-} from "@/data/workspace-storage";
+import { browserStorage, loadEngineerEntries, saveEngineerEntries } from "@/data/workspace-storage";
 
 const APPLIANCES_KEY = "gridwise:appliances:v1";
 
@@ -145,9 +141,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setApplianceSaving(true);
         setApplianceSyncError("");
         try {
-          writeLocalAppliances(
-            readLocalAppliances().filter((candidate) => candidate.id !== id),
-          );
+          writeLocalAppliances(readLocalAppliances().filter((candidate) => candidate.id !== id));
         } catch (error) {
           setApplianceSyncError("This appliance could not be deleted from this browser.");
           throw error;
@@ -162,10 +156,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [state.entries],
   );
 
-  const retryAppliances = useCallback(
-    () => setReloadIndex((value) => value + 1),
-    [],
-  );
+  const retryAppliances = useCallback(() => setReloadIndex((value) => value + 1), []);
 
   return (
     <WorkspaceContext.Provider

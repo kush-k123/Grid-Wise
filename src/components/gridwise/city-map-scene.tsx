@@ -208,21 +208,34 @@ function MapMeshes({
         </mesh>
       )}
       {geometry.buildings && (
-        <mesh geometry={geometry.buildings} castShadow receiveShadow onClick={(e) => {
-          e.stopPropagation();
-          const x = e.point.x * 10, y = -e.point.z * 10;
-          const building = data.features.find((f) => {
-            if (f.kind !== "building" || homeIds.has(f.id)) return false;
-            const pts = f.points.map((p) => projectPoint(p, data.center));
-            let inside = false;
-            for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-              const a = pts[i], b = pts[j];
-              if (a && b && ((a[1] > y) !== (b[1] > y)) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
-            }
-            return inside;
-          });
-          if (building) onSelect(building);
-        }}>
+        <mesh
+          geometry={geometry.buildings}
+          castShadow
+          receiveShadow
+          onClick={(e) => {
+            e.stopPropagation();
+            const x = e.point.x * 10,
+              y = -e.point.z * 10;
+            const building = data.features.find((f) => {
+              if (f.kind !== "building" || homeIds.has(f.id)) return false;
+              const pts = f.points.map((p) => projectPoint(p, data.center));
+              let inside = false;
+              for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+                const a = pts[i],
+                  b = pts[j];
+                if (
+                  a &&
+                  b &&
+                  a[1] > y !== b[1] > y &&
+                  x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]
+                )
+                  inside = !inside;
+              }
+              return inside;
+            });
+            if (building) onSelect(building);
+          }}
+        >
           <meshStandardMaterial color={colors.wall} roughness={0.8} />
         </mesh>
       )}
@@ -279,9 +292,9 @@ function FrameCity({ size }: { size: number }) {
   const { camera, size: viewport } = useThree();
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
-    const vertical = camera.fov * Math.PI / 360;
-    const horizontal = Math.atan(Math.tan(vertical) * viewport.width / viewport.height);
-    const distance = size * Math.SQRT2 * 1.05 / Math.sin(Math.min(vertical, horizontal));
+    const vertical = (camera.fov * Math.PI) / 360;
+    const horizontal = Math.atan((Math.tan(vertical) * viewport.width) / viewport.height);
+    const distance = (size * Math.SQRT2 * 1.05) / Math.sin(Math.min(vertical, horizontal));
     camera.position.set(0.9, 1.6, 1.4).normalize().multiplyScalar(distance);
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
@@ -296,7 +309,10 @@ function ZoomCity({ step }: { step: number }) {
     previous.current = step;
     if (!delta) return;
     if (controls instanceof OrbitControlsImpl) {
-      camera.position.sub(controls.target).multiplyScalar(Math.pow(0.8, delta)).add(controls.target);
+      camera.position
+        .sub(controls.target)
+        .multiplyScalar(Math.pow(0.8, delta))
+        .add(controls.target);
       controls.update();
     } else camera.position.multiplyScalar(Math.pow(0.8, delta));
     invalidate();

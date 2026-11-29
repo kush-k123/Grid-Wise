@@ -94,7 +94,8 @@ export function ElectricityPaths({
   }, [flow]);
   useEffect(() => () => lines.dispose(), [lines]);
   useFrame((_, delta) => {
-    if (playing && !reduced.current) elapsed.current += Math.min(delta, 0.05) * (flow.animationSpeed || 1);
+    if (playing && !reduced.current)
+      elapsed.current += Math.min(delta, 0.05) * (flow.animationSpeed || 1);
     const mesh = particles.current;
     if (!mesh) return;
     const o = new Object3D();

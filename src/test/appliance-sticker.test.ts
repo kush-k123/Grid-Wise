@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  applianceNeedsStickerPhoto,
-  getApplianceStickerLocation,
-} from "@/data/appliance-sticker";
+import { applianceNeedsStickerPhoto, getApplianceStickerLocation } from "@/data/appliance-sticker";
 
 describe("Appliance information-sticker guidance", () => {
   it("asks for a sticker photo only after an appliance is selected with no rated power", () => {
@@ -35,9 +32,9 @@ describe("Appliance information-sticker guidance", () => {
   });
 
   it("gives category-specific guidance and a safe general fallback", () => {
-    expect(getApplianceStickerLocation({ category: "Electronics", name: "Unlisted device" })).toContain(
-      "power brick or wall charger",
-    );
+    expect(
+      getApplianceStickerLocation({ category: "Electronics", name: "Unlisted device" }),
+    ).toContain("power brick or wall charger");
     expect(getApplianceStickerLocation({ category: "Other", name: "Unlisted device" })).toContain(
       "back or underside",
     );

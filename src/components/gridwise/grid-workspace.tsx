@@ -285,7 +285,9 @@ export function EngineeringWorkspace({
                     />
                   </div>
                   {Object.entries((assets.find((a) => a.id === selected.id) ?? selected).fields)
-                    .filter(([key, value]) => !["notes", "cityId", "cityName"].includes(key) && value)
+                    .filter(
+                      ([key, value]) => !["notes", "cityId", "cityName"].includes(key) && value,
+                    )
                     .map(([key, value]) => (
                       <div className="analysis-metric" key={key}>
                         <span className="capitalize">{key}</span>

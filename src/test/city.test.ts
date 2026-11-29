@@ -119,18 +119,28 @@ describe("Geographic city views", () => {
     expect(scenarios[2]?.reason).toContain("12.0 mm");
   });
   it("omits weather scenarios when the forecast is mild", () => {
-    expect(locationScenarios(cityWithWeather({ ...weather, maxTemperature: 20, maxWind: 15, rainTotal: 2 }))).toHaveLength(0);
+    expect(
+      locationScenarios(
+        cityWithWeather({ ...weather, maxTemperature: 20, maxWind: 15, rainTotal: 2 }),
+      ),
+    ).toHaveLength(0);
   });
   it("suggests cooling demand only when the forecast high meets the heat threshold", () => {
-    const scenarios = locationScenarios(cityWithWeather({ ...weather, maxTemperature: 35, maxWind: 15, rainTotal: 2 }));
+    const scenarios = locationScenarios(
+      cityWithWeather({ ...weather, maxTemperature: 35, maxWind: 15, rainTotal: 2 }),
+    );
     expect(scenarios.map((s) => s.name)).toEqual(["Cooling demand"]);
   });
   it("omits weather scenarios and does not throw when forecast values are null", () => {
     expect(() =>
-      locationScenarios(cityWithWeather({ ...weather, maxTemperature: null, maxWind: null, rainTotal: null })),
+      locationScenarios(
+        cityWithWeather({ ...weather, maxTemperature: null, maxWind: null, rainTotal: null }),
+      ),
     ).not.toThrow();
     expect(
-      locationScenarios(cityWithWeather({ ...weather, maxTemperature: null, maxWind: null, rainTotal: null })),
+      locationScenarios(
+        cityWithWeather({ ...weather, maxTemperature: null, maxWind: null, rainTotal: null }),
+      ),
     ).toHaveLength(0);
   });
 });
