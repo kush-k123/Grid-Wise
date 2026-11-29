@@ -1,18 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { useGLTF } from "@react-three/drei";
-import {
-  Box3,
-  BufferGeometry,
-  Color,
-  Float32BufferAttribute,
-  InstancedMesh,
-  Mesh,
-  Object3D,
-  Vector3,
-} from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import model from "@/assets/models/residential-house.glb.asset.json";
+import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Object3D } from "three";
+import { createHouseGeometry } from "./house-geometry";
 import { projectPoint, type CityDataset, type CityFeature } from "@/data/city";
 import type { IllustrativeFlow } from "@/data/power-network";
 
@@ -27,38 +16,8 @@ export function HouseModels({
   color: Color;
   onSelect?: (feature: CityFeature) => void;
 }) {
-  const { scene } = useGLTF(model.url);
   const ref = useRef<InstancedMesh>(null);
-  const geometry = useMemo(() => {
-    const geometries: BufferGeometry[] = [];
-    scene.updateMatrixWorld(true);
-    scene.traverse((o) => {
-      if (o instanceof Mesh) {
-        const g = o.geometry.clone();
-        g.applyMatrix4(o.matrixWorld);
-        g.deleteAttribute("uv");
-        g.deleteAttribute("color");
-        g.deleteAttribute("tangent");
-        geometries.push(g.toNonIndexed());
-        g.dispose();
-      }
-    });
-    const merged = mergeGeometries(geometries);
-    geometries.forEach((g) => g.dispose());
-    if (!merged) return new BufferGeometry();
-    merged.computeBoundingBox();
-    const b = merged.boundingBox;
-    if (!b) return merged;
-    const size = b.getSize(new Vector3()),
-      center = b.getCenter(new Vector3());
-    merged.translate(-center.x, -b.min.y, -center.z);
-    merged.scale(
-      1 / Math.max(size.x, 0.001),
-      1 / Math.max(size.y, 0.001),
-      1 / Math.max(size.z, 0.001),
-    );
-    return merged;
-  }, [scene]);
+  const geometry = useMemo(() => createHouseGeometry(), []);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => {
     const mesh = ref.current;

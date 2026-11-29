@@ -1,8 +1,8 @@
 import { Canvas } from "@react-three/fiber";
-import { Grid, Line, OrbitControls, useGLTF } from "@react-three/drei";
-import { Box3, Vector3, type Vector3Tuple } from "three";
-import { Suspense, useMemo } from "react";
-import houseModel from "@/assets/models/residential-house.glb.asset.json";
+import { Grid, Line, OrbitControls } from "@react-three/drei";
+import type { Vector3Tuple } from "three";
+import { Suspense, useEffect, useMemo } from "react";
+import { createHouseGeometry } from "./house-geometry";
 import type { WorkspaceEntry } from "@/data/workspace";
 function color(token: string) {
   const canvas = document.createElement("canvas");
@@ -93,16 +93,11 @@ export default function UserGridScene({
   );
 }
 function ResidentialHouse() {
-  const { scene } = useGLTF(houseModel.url);
-  const house = useMemo(() => {
-    const clone = scene.clone(true);
-    const bounds = new Box3().setFromObject(clone);
-    const size = bounds.getSize(new Vector3());
-    const center = bounds.getCenter(new Vector3());
-    const scale = 1.8 / Math.max(size.x, size.z);
-    clone.scale.setScalar(scale);
-    clone.position.set(-center.x * scale, -bounds.min.y * scale - 0.5, -center.z * scale);
-    return clone;
-  }, [scene]);
-  return <primitive object={house} />;
+  const geometry = useMemo(() => createHouseGeometry(), []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} position={[0, -0.5, 0]} scale={[1.8, 1.4, 1.8]} castShadow>
+      <meshStandardMaterial color="#c8d0d8" roughness={0.8} />
+    </mesh>
+  );
 }
