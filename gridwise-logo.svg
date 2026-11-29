@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="52" viewBox="0 0 248 52" role="img" aria-labelledby="title">
+  <title id="title">GridWise</title>
+  <g fill="none" stroke="#25cbb0" stroke-linejoin="round">
+    <path d="M22 2 4 29h14l-3 21 23-31H24l4-17Z" stroke-width="3.8"/>
+    <path d="m5 19 10-15M34 44l8-12" stroke-width="2.1"/>
+  </g>
+  <text x="53" y="39" font-family="Manrope, Arial, sans-serif" font-size="35" font-weight="750" fill="#f6faf9">Grid</text>
+  <text x="126" y="39" font-family="Manrope, Arial, sans-serif" font-size="35" font-weight="750" fill="#25cbb0">Wise</text>
+</svg>

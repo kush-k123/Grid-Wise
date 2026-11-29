@@ -66,43 +66,53 @@ function JudgesPage() {
             <Wrench size={14} /> Implementation and methods
           </div>
           <h2 id="methods-title" className="mt-3 text-xl font-semibold">
-            Tools used in this project
+            Methods and tools
           </h2>
-          <ul className="mt-4 grid gap-3 text-sm leading-6 text-[var(--hero-muted)] sm:grid-cols-2">
-            <li>
-              <strong className="text-[var(--hero-foreground)]">Application:</strong> React,
-              TypeScript, TanStack Start and Router, and Tailwind CSS.
-            </li>
-            <li>
-              <strong className="text-[var(--hero-foreground)]">Visuals:</strong> Three.js with
-              React Three Fiber for 3D scenes; Framer Motion for interface motion.
-            </li>
-            <li>
-              <strong className="text-[var(--hero-foreground)]">Public context:</strong> Open-Meteo
-              geocoding and forecast, plus OpenStreetMap features through validated, read-only
-              server requests.
-            </li>
-            <li>
-              <strong className="text-[var(--hero-foreground)]">Appliance references:</strong>{" "}
-              ENERGY STAR catalog lookups; photo identification uses the Lovable AI Gateway when
-              configured.
-            </li>
-            <li>
-              <strong className="text-[var(--hero-foreground)]">Checks:</strong> Pure data and
-              geometry validation for map selections. It does not solve electrical flow or predict
-              capacity.
-            </li>
-            <li>
-              <strong className="text-[var(--hero-foreground)]">Scenario views:</strong>{" "}
-              User-authored configurations with predetermined illustrative display data, not
-              calculated simulation results.
-            </li>
-          </ul>
-          <p className="mt-4 text-xs leading-5 text-[var(--hero-muted)]">
-            City geometry, estimated heights, and conceptual connection paths are presented as
-            visual context. They do not verify a property's utility provider, live power flow, or
-            infrastructure completeness.
-          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <section className="rounded-lg border border-[var(--hero-line)] p-5">
+              <h3 className="font-semibold">Hosting</h3>
+              <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
+                Lovable is where GridWise’s foundation was built and where it was originally hosted.
+                The project now runs on Vercel and is connected to GitHub for automatic deployments,
+                supporting continued custom development and flexible releases. ChatGPT/Gemini/Claude AI are used as as fundamental part of the development process.
+              </p>
+            </section>
+            <section className="rounded-lg border border-[var(--hero-line)] p-5">
+              <h3 className="font-semibold">Application</h3>
+              <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
+                React 19, TypeScript, TanStack Start and Router, Vite, and Tailwind CSS. Framer
+                Motion supports interface animation.
+              </p>
+            </section>
+            <section className="rounded-lg border border-[var(--hero-line)] p-5">
+              <h3 className="font-semibold">AI features</h3>
+              <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
+                Appliance photo recognition and savings suggestions are powered by Gemini 2.5 flash and Gemma 4 via Cloudflare Workers, respectively. ChatGPT, Gemini, and Claude are used for development support and code generation. AI suggestions are checked for structure, safety, and relevance.
+              </p>
+            </section>
+            <section className="rounded-lg border border-[var(--hero-line)] p-5">
+              <h3 className="font-semibold">Data and visualization</h3>
+              <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
+                ENERGY STAR public product catalogs support model lookups. OpenStreetMap supplies
+                mapped city features; Open-Meteo provides city search and weather context. Three.js
+                and React Three Fiber render the 3D city view.
+              </p>
+            </section>
+            <section className="rounded-lg border border-[var(--hero-line)] p-5 sm:col-span-2">
+              <h3 className="font-semibold">Methods and limits</h3>
+              <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
+                When rated power and a usage pattern are available, monthly energy is estimated from
+                watts, hours per use, and uses per month; it is not a meter reading. AI suggestions
+                are checked for structure, safety, and relevance. Grid checks validate data and
+                geometry, while engineering network paths are illustrative and do not represent live
+                electrical flow or calculated simulation results.
+              </p>
+              <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
+                Map coverage may be incomplete; mapped geometry and estimated building details do
+                not verify utility service, infrastructure completeness, or a property’s provider.
+              </p>
+            </section>
+          </div>
         </section>
 
         <div className="mt-10 flex flex-wrap gap-5 text-sm">

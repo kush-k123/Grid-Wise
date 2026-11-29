@@ -64,7 +64,6 @@ export function SiteHeader() {
           <Link to="/consumer">Consumer</Link>
           <Link to="/engineer">Grid Simulator</Link>
           <Link to="/judges">For Judges</Link>
-          <Link to="/about">About</Link>
         </div>
         <Button asChild variant="heroOutline" className="nav-cta">
           <Link to="/consumer/appliances">
