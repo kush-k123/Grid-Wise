@@ -4,6 +4,42 @@ import { Camera, ScanLine, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { identifyAppliance, type ApplianceIdentification } from "@/lib/appliance-scan.functions";
+import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/appliance-scan-validation";
+
+type AllowedMimeType = (typeof ALLOWED_IMAGE_TYPES)[number];
+
+function normalizeMimeType(type: string, fileName = ""): AllowedMimeType | null {
+  const lower = type.toLowerCase();
+  if (lower === "image/jpg" || lower === "image/jpeg") return "image/jpeg";
+  if (lower === "image/png") return "image/png";
+  if (lower === "image/webp") return "image/webp";
+  const ext = fileName.toLowerCase();
+  if (ext.endsWith(".jpg") || ext.endsWith(".jpeg")) return "image/jpeg";
+  if (ext.endsWith(".png")) return "image/png";
+  if (ext.endsWith(".webp")) return "image/webp";
+  return null;
+}
+
+function formatScanError(error: unknown): string {
+  const fallback =
+    "The appliance photo could not be analyzed. Try another photo or enter the details manually.";
+  if (!(error instanceof Error) || !error.message) return fallback;
+
+  const trimmed = error.message.trim();
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const firstMessage = Array.isArray(parsed) ? parsed[0]?.message : parsed?.message;
+      if (typeof firstMessage === "string" && firstMessage.length > 0) {
+        return firstMessage;
+      }
+    } catch {
+      return fallback;
+    }
+  }
+
+  return trimmed;
+}
 
 /**
  * Photo identification used inside the appliance form.
@@ -37,12 +73,16 @@ export function AppliancePhotoScan({
 
   function pick(f: File | undefined) {
     if (!f || analyzing) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
-      toast.error("Please choose a JPG, PNG, or WebP image.");
+    if (!normalizeMimeType(f.type, f.name)) {
+      toast.error("Unsupported image format. Please choose a JPG, PNG, or WebP image.");
       return;
     }
-    if (f.size === 0 || f.size > 5 * 1024 * 1024) {
-      toast.error("Please choose an image smaller than 5 MB.");
+    if (f.size === 0) {
+      toast.error("The selected image file is empty.");
+      return;
+    }
+    if (f.size > MAX_IMAGE_BYTES) {
+      toast.error("Image too large. Please choose an image smaller than 5 MB.");
       return;
     }
     setFile(f.name);
@@ -56,11 +96,29 @@ export function AppliancePhotoScan({
 
   async function analyzePhoto() {
     if (!photoFile) return;
+    const mimeType = normalizeMimeType(photoFile.type, photoFile.name);
+    if (!mimeType) {
+      toast.error("Unsupported image format. Please choose a JPG, PNG, or WebP image.");
+      return;
+    }
+
     setAnalyzing(true);
     try {
-      const form = new FormData();
-      form.append("image", photoFile);
-      const result = await identify({ data: form });
+      const buffer = await photoFile.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      const imageBase64 = btoa(binary);
+
+      const result = await identify({
+        data: {
+          imageBase64,
+          mimeType,
+          fileName: photoFile.name,
+        },
+      });
       setIdentification(result);
       onApply(result);
       if (
@@ -82,11 +140,12 @@ export function AppliancePhotoScan({
         );
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "The photo could not be analyzed.");
+      toast.error(formatScanError(error));
     } finally {
       setAnalyzing(false);
     }
   }
+
 
   const identified = identification
     ? [identification.manufacturer, identification.model].filter(Boolean).join(" ") ||
@@ -162,7 +221,7 @@ export function AppliancePhotoScan({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           className="hidden"
-          onChange={(e) => pick(e.target.files?.[0])}
+          onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }}
         />
         <input
           ref={camera}
@@ -170,7 +229,7 @@ export function AppliancePhotoScan({
           accept="image/*"
           capture="environment"
           className="hidden"
-          onChange={(e) => pick(e.target.files?.[0])}
+          onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }}
         />
       </div>
 
@@ -227,6 +286,17 @@ export function AppliancePhotoScan({
                   <UploadCloud />
                   Choose sticker photo
                 </Button>
+                {stickerPhoto && photoFile && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={analyzing}
+                    onClick={analyzePhoto}
+                  >
+                    <ScanLine />
+                    {analyzing ? "Analyzing sticker…" : `Upload & scan ${file ?? "sticker"}`}
+                  </Button>
+                )}
               </div>
             </div>
           </div>

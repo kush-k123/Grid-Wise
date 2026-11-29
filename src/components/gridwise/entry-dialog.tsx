@@ -185,8 +185,12 @@ export function EntryDialog({
     const savedFields = { ...fields };
     delete savedFields["presetId"];
     if (kind === "appliance" && selectedPreset) savedFields["presetId"] = selectedPreset.id;
+    const generatedId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `entry-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const savedEntry: WorkspaceEntry = {
-      id: entry?.id ?? crypto.randomUUID(),
+      id: entry?.id ?? generatedId,
       kind,
       name: name.trim(),
       fields: savedFields,
@@ -224,7 +228,14 @@ export function EntryDialog({
               : "Enter your own details. Entries stay in this session only."}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-5">
+        <form
+          onSubmit={submit}
+          onInvalid={(e) => {
+            const target = e.target as HTMLInputElement | HTMLSelectElement;
+            toast.error(target.validationMessage || "Please fill in the required appliance details.");
+          }}
+          className="space-y-5"
+        >
           {kind === "appliance" && (
             <AppliancePhotoScan
               onApply={applyScan}
