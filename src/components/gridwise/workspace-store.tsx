@@ -16,6 +16,11 @@ import {
   type WorkspaceEntry,
   type WorkspaceState,
 } from "@/data/workspace";
+import {
+  browserStorage,
+  loadEngineerEntries,
+  saveEngineerEntries,
+} from "@/data/workspace-storage";
 
 const APPLIANCES_KEY = "gridwise:appliances:v1";
 
@@ -74,6 +79,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [applianceSaving, setApplianceSaving] = useState(false);
   const [applianceSyncError, setApplianceSyncError] = useState("");
   const [reloadIndex, setReloadIndex] = useState(0);
+  const [engineerHydrated, setEngineerHydrated] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -91,11 +97,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     };
   }, [reloadIndex]);
 
+  useEffect(() => {
+    const storage = browserStorage();
+    if (storage) {
+      for (const entry of loadEngineerEntries(storage)) {
+        dispatch({ type: "save", entry });
+      }
+    }
+    setEngineerHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!engineerHydrated) return;
+    const storage = browserStorage();
+    if (storage) saveEngineerEntries(storage, state.entries);
+  }, [engineerHydrated, state.entries]);
+
   const saveEntry = useCallback(async (entry: WorkspaceEntry) => {
     if (entry.kind !== "appliance") {
       dispatch({ type: "save", entry });
       return;
     }
+
     setApplianceSaving(true);
     setApplianceSyncError("");
     try {
@@ -104,6 +127,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const updated = entries.some((candidate) => candidate.id === saved.id)
         ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
         : [...entries, saved];
+
       writeLocalAppliances(updated);
       dispatch({ type: "save", entry: saved });
     } catch (error) {
@@ -114,25 +138,34 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const removeEntry = useCallback(async (id: string) => {
-    const entry = state.entries.find((candidate) => candidate.id === id);
-    if (entry?.kind === "appliance") {
-      setApplianceSaving(true);
-      setApplianceSyncError("");
-      try {
-        writeLocalAppliances(readLocalAppliances().filter((candidate) => candidate.id !== id));
-      } catch (error) {
-        setApplianceSyncError("This appliance could not be deleted from this browser.");
-        throw error;
-      } finally {
-        setApplianceSaving(false);
+  const removeEntry = useCallback(
+    async (id: string) => {
+      const entry = state.entries.find((candidate) => candidate.id === id);
+      if (entry?.kind === "appliance") {
+        setApplianceSaving(true);
+        setApplianceSyncError("");
+        try {
+          writeLocalAppliances(
+            readLocalAppliances().filter((candidate) => candidate.id !== id),
+          );
+        } catch (error) {
+          setApplianceSyncError("This appliance could not be deleted from this browser.");
+          throw error;
+        } finally {
+          setApplianceSaving(false);
+        }
       }
-    }
-    dispatch({ type: "remove", id });
-    setActiveScenarioId((current) => (current === id ? null : current));
-  }, [state.entries]);
 
-  const retryAppliances = useCallback(() => setReloadIndex((value) => value + 1), []);
+      dispatch({ type: "remove", id });
+      setActiveScenarioId((current) => (current === id ? null : current));
+    },
+    [state.entries],
+  );
+
+  const retryAppliances = useCallback(
+    () => setReloadIndex((value) => value + 1),
+    [],
+  );
 
   return (
     <WorkspaceContext.Provider
