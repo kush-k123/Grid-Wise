@@ -66,12 +66,15 @@ function sharePercent(value: number, total: number): number {
 
 function savingsSuggestionsErrorMessage(reason: SavingsSuggestionsFailureReason | undefined) {
   if (reason === "not_configured") {
-    return "AI suggestions are not configured. Check the server model and API key settings.";
+    return "AI suggestions are not configured. Check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN on the server.";
   }
   if (reason === "api_request_failed" || reason === "no_candidate" || reason === "no_text") {
-    return "Gemini could not return a usable response. Check model access and try again.";
+    return "Cloudflare Workers AI could not return a usable response. Check model access and try again.";
   }
-  return "Gemini's response could not be used. Check server diagnostics or try again.";
+  if (reason === "truncated_response") {
+    return "Cloudflare Workers AI returned an incomplete response. Try again in a moment.";
+  }
+  return "The Cloudflare Workers AI response could not be used. Check server diagnostics or try again.";
 }
 
 export function ConsumerOverview() {
