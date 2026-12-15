@@ -1,5 +1,6 @@
-import { Fragment, useRef, useState, type FormEvent } from "react";
-import { Check, Plus } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, LoaderCircle, Plus, Sparkles } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,17 +10,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  applianceCategories,
-  getAppliancePreset,
-  getAppliancePresets,
-} from "@/data/appliance-presets";
+import { getAppliancePreset } from "@/data/appliance-presets";
 import { applianceNeedsStickerPhoto, getApplianceStickerLocation } from "@/data/appliance-sticker";
-import { entryDefinitions, type EntryKind, type WorkspaceEntry } from "@/data/workspace";
+import { cleanApplianceText, entryDefinitions, normalizeApplianceFields, type EntryKind, type WorkspaceEntry } from "@/data/workspace";
+import { categoryRatedPower, ratedPowerSourceLabel } from "@/data/appliance-rated-power";
 import type { ApplianceIdentification } from "@/lib/appliance-scan.functions";
 import { AppliancePhotoScan } from "./appliance-photo-scan";
 import { useWorkspace } from "./workspace-store";
 import { useCity } from "./city-store";
+import {
+  getAiGoalQuota,
+  suggestEnergyGoal,
+  type GoalSuggestionHistory,
+} from "@/lib/goal-suggestion.functions";
+import { costPerKwhFromRecords } from "@/data/savings-suggestions";
+import { MAX_AI_GOALS_PER_DAY } from "@/data/workspace";
 
 export function EntryDialog({
   kind,
@@ -34,13 +39,25 @@ export function EntryDialog({
   initialFields?: Record<string, string>;
   onSaved?: (entry: WorkspaceEntry) => void;
 }) {
-  const { state, saveEntry, applianceSaving } = useWorkspace();
+  const { state, saveEntry, applianceSaving, recentAiGoalSuggestions, recordAiGoalSuggestion } =
+    useWorkspace();
   const [submitting, setSubmitting] = useState(false);
+  const [generatingGoal, setGeneratingGoal] = useState(false);
+  const [goalSuggestionError, setGoalSuggestionError] = useState<string | null>(null);
+  const [aiGoalQuota, setAiGoalQuota] = useState<{
+    used: number;
+    limit: number;
+    scope: "network" | "shared";
+  } | null>(null);
+  const [aiQuotaLoading, setAiQuotaLoading] = useState(kind === "goal" && !entry);
+  const [aiQuotaError, setAiQuotaError] = useState<string | null>(null);
+  const suggestGoal = useServerFn(suggestEnergyGoal);
+  const loadGoalQuota = useServerFn(getAiGoalQuota);
   const { dataset } = useCity();
   const definition = entryDefinitions[kind];
   const [name, setName] = useState(entry?.name ?? "");
   const [fields, setFields] = useState<Record<string, string>>(
-    entry?.fields ?? {
+    (entry?.kind === "appliance" ? normalizeApplianceFields(entry.fields) : entry?.fields) ?? {
       ...(dataset && ["asset", "connection", "scenario", "report"].includes(kind)
         ? { cityId: String(dataset.city.id), cityName: dataset.city.name }
         : {}),
@@ -51,12 +68,7 @@ export function EntryDialog({
     entry?.fields["presetId"] ?? (entry ? "custom" : ""),
   );
   const selectedCategory = fields["category"] ?? "";
-  const availablePresets = kind === "appliance" ? getAppliancePresets(selectedCategory) : [];
   const selectedPreset = getAppliancePreset(selectedCategory, presetChoice);
-  const categoryOptions =
-    selectedCategory && !applianceCategories.includes(selectedCategory)
-      ? [selectedCategory, ...applianceCategories]
-      : applianceCategories;
   const hasSelectedAppliance = Boolean(
     presetChoice || selectedCategory || name.trim() || fields["manufacturer"] || fields["model"],
   );
@@ -70,31 +82,158 @@ export function EntryDialog({
       : null;
   const stickerApplianceLabel = name.trim() || selectedPreset?.name || "selected appliance";
 
-  function changeApplianceCategory(category: string) {
-    const previousPreset = getAppliancePreset(selectedCategory, presetChoice);
-    setPresetChoice("");
+  useEffect(() => {
+    if (kind !== "appliance") return;
     setFields((current) => {
-      const next: Record<string, string> = { ...current, category };
-      delete next["presetId"];
-      if (previousPreset) next["power"] = "";
+      const source = current["ratedPowerSource"];
+      const power = current["power"]?.trim() ?? "";
+      if (source === "user-cleared") return current;
+      if (power && source !== "category-estimate") {
+        if (source) return current;
+        return { ...current, ratedPowerSource: "user-entry" };
+      }
+      const fallback = categoryRatedPower(current["category"]);
+      if (fallback === null) {
+        if (source !== "category-estimate") return current;
+        return { ...current, power: "", ratedPowerSource: "" };
+      }
+      const nextPower = String(fallback);
+      if (power === nextPower && source === "category-estimate") return current;
+      return { ...current, power: nextPower, ratedPowerSource: "category-estimate" };
+    });
+  }, [kind, fields["category"], fields["power"], fields["ratedPowerSource"]]);
+
+  function updateField(key: string, value: string) {
+    setFields((current) => {
+      const next = { ...current, [key]: value };
+      if (kind === "goal" && key === "notes") delete next["aiAction"];
       return next;
     });
-    if (previousPreset && name === previousPreset.name) setName("");
   }
 
-  function chooseAppliancePreset(id: string) {
-    const preset = getAppliancePreset(selectedCategory, id);
-    setPresetChoice(id);
-    setFields((current) => {
-      const next: Record<string, string> = { ...current };
-      delete next["presetId"];
-      if (preset) {
-        next["presetId"] = preset.id;
-        next["power"] = String(preset.watts);
+  useEffect(() => {
+    if (kind !== "goal" || entry) {
+      setAiQuotaLoading(false);
+      return;
+    }
+    let active = true;
+    setAiQuotaLoading(true);
+    setAiQuotaError(null);
+    void loadGoalQuota({
+      data: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" },
+    })
+      .then((quota) => {
+        if (active) {
+          setAiGoalQuota(quota);
+          setAiQuotaError(null);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAiGoalQuota(null);
+          setAiQuotaError(
+            "Could not check the AI generation limit. Try again shortly; manual goal creation is still available.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setAiQuotaLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [kind, entry, loadGoalQuota]);
+
+  async function makeGoalWithAi() {
+    setGeneratingGoal(true);
+    setGoalSuggestionError(null);
+    try {
+      if (!aiGoalQuota || aiQuotaError) {
+        throw new Error(
+          aiQuotaError ?? "Could not check the AI generation limit. Try again shortly.",
+        );
       }
-      return next;
-    });
-    if (preset && (!name.trim() || name === selectedPreset?.name)) setName(preset.name);
+      const appliances = state.entries.filter(
+        (item): item is WorkspaceEntry & { kind: "appliance" } => item.kind === "appliance",
+      );
+      const savedGoals: GoalSuggestionHistory[] = state.entries
+        .filter((item) => item.kind === "goal")
+        .map((goal) => ({
+          title: goal.name.trim().slice(0, 120),
+          ...(goal.fields["applianceId"]
+            ? { applianceId: goal.fields["applianceId"].slice(0, 120) }
+            : {}),
+          ...(goal.fields["applianceName"]
+            ? { applianceName: goal.fields["applianceName"].slice(0, 120) }
+            : {}),
+          ...(goal.fields["suggestionId"]
+            ? { suggestionId: goal.fields["suggestionId"].slice(0, 160) }
+            : {}),
+          ...(goal.fields["aiAction"] ? { action: goal.fields["aiAction"].slice(0, 120) } : {}),
+        }))
+        .filter((goal) => goal.title.length > 0)
+        .slice(-200);
+      const electricityRate = costPerKwhFromRecords(state.entries).rate;
+      const result = await suggestGoal({
+        data: {
+          appliances,
+          electricityRate,
+          savedGoals,
+          recentSuggestions: recentAiGoalSuggestions,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        },
+      });
+      const draft = result.draft;
+      if (draft.applianceId && draft.action) {
+        recordAiGoalSuggestion({
+          applianceId: draft.applianceId,
+          ...(draft.applianceName ? { applianceName: draft.applianceName } : {}),
+          ...(draft.suggestionId ? { suggestionId: draft.suggestionId } : {}),
+          title: draft.title,
+          action: draft.action,
+        });
+      }
+      setAiGoalQuota(result.quota);
+      setAiQuotaError(null);
+      setName(draft.title);
+      setFields((current) => ({
+        ...current,
+        notes: draft.description,
+        ...(draft.applianceId ? { applianceId: draft.applianceId } : {}),
+        ...(draft.applianceName ? { applianceName: draft.applianceName } : {}),
+        ...(draft.action ? { aiAction: draft.action } : {}),
+        ...(draft.monthlyKwh !== undefined ? { monthlyKwh: String(draft.monthlyKwh) } : {}),
+        ...(draft.monthlyCost !== undefined ? { monthlyCost: String(draft.monthlyCost) } : {}),
+        ...(draft.basis ? { basis: draft.basis } : {}),
+        ...(draft.suggestionId ? { suggestionId: draft.suggestionId } : {}),
+      }));
+    } catch (error) {
+      if (error instanceof Error && /used all \d+ AI goal suggestions/.test(error.message)) {
+        setAiGoalQuota({
+          used: aiGoalQuota?.limit ?? MAX_AI_GOALS_PER_DAY,
+          limit: aiGoalQuota?.limit ?? MAX_AI_GOALS_PER_DAY,
+          scope: /for this network today/.test(error.message) ? "network" : "shared",
+        });
+      }
+      setGoalSuggestionError(
+        error instanceof Error
+          ? error.message
+          : "Could not make a goal suggestion. You can still enter a goal manually.",
+      );
+      try {
+        const quota = await loadGoalQuota({
+          data: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" },
+        });
+        setAiGoalQuota(quota);
+        setAiQuotaError(null);
+      } catch {
+        setAiQuotaError(
+          "Could not check the AI generation limit. Try again shortly; manual goal creation is still available.",
+        );
+      }
+    } finally {
+      setGeneratingGoal(false);
+    }
   }
 
   const suggestedName = useRef("");
@@ -181,6 +320,9 @@ export function EntryDialog({
       return;
     }
     const savedFields = { ...fields };
+    if (kind === "appliance") {
+      Object.assign(savedFields, normalizeApplianceFields(savedFields));
+    }
     delete savedFields["presetId"];
     if (kind === "appliance" && selectedPreset) savedFields["presetId"] = selectedPreset.id;
     const generatedId =
@@ -240,6 +382,67 @@ export function EntryDialog({
           }}
           className="space-y-5"
         >
+          {kind === "goal" && !entry && (
+            <section className="space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto"
+                disabled={
+                  generatingGoal ||
+                  submitting ||
+                  aiQuotaLoading ||
+                  Boolean(aiQuotaError) ||
+                  !aiGoalQuota ||
+                  (aiGoalQuota !== null && aiGoalQuota.used >= aiGoalQuota.limit)
+                }
+                onClick={() => void makeGoalWithAi()}
+                aria-busy={generatingGoal}
+              >
+                {generatingGoal ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+                {generatingGoal ? "Making a suggestion…" : "Make with AI"}
+              </Button>
+              {aiQuotaLoading && (
+                <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+                  Checking today’s AI goal limit…
+                </p>
+              )}
+              {aiQuotaError && (
+                <p className="text-xs text-destructive" role="alert">
+                  {aiQuotaError}
+                </p>
+              )}
+              {aiGoalQuota && aiGoalQuota.used < aiGoalQuota.limit && (
+                <p className="text-xs text-muted-foreground">
+                  {aiGoalQuota.limit - aiGoalQuota.used} of {aiGoalQuota.limit} AI drafts left
+                  today.{" "}
+                  {aiGoalQuota.scope === "network"
+                    ? "The server limit is shared by requests from the same network; it is not account-based."
+                    : "The server is using a shared limit because it cannot identify the client network."}{" "}
+                  Manual goals are unlimited.
+                </p>
+              )}
+              {aiGoalQuota && aiGoalQuota.used >= aiGoalQuota.limit && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  You’ve used all {aiGoalQuota.limit} AI goal suggestions for today. This limit
+                  {aiGoalQuota.scope === "network"
+                    ? " is shared by requests from the same network"
+                    : " is shared by unidentified requests on this server"}{" "}
+                  and resets tomorrow in your local time. Manual goal creation is still available.
+                </p>
+              )}
+              {generatingGoal && (
+                <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+                  Looking at your appliance and usage details…
+                </p>
+              )}
+              {goalSuggestionError && (
+                <p className="text-xs text-destructive" role="alert">
+                  {goalSuggestionError} You can still enter a goal manually.
+                </p>
+              )}
+            </section>
+          )}
           {kind === "appliance" && (
             <AppliancePhotoScan
               onApply={applyScan}
@@ -254,7 +457,16 @@ export function EntryDialog({
               id="entry-name"
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (kind === "goal") {
+                  setFields((current) => {
+                    const next = { ...current };
+                    delete next["aiAction"];
+                    return next;
+                  });
+                }
+              }}
               className="w-full mt-2"
             />
           </label>
@@ -287,19 +499,12 @@ export function EntryDialog({
                       required={field.required}
                       value={fields[field.key] ?? ""}
                       onChange={(e) => {
-                        if (kind === "appliance" && field.key === "category") {
-                          changeApplianceCategory(e.target.value);
-                        } else {
-                          setFields((f) => ({ ...f, [field.key]: e.target.value }));
-                        }
+                        setFields((f) => ({ ...f, [field.key]: e.target.value }));
                       }}
                       className="w-full mt-2"
                     >
                       <option value="">Select {field.label.toLowerCase()}</option>
-                      {(kind === "appliance" && field.key === "category"
-                        ? categoryOptions
-                        : field.options
-                      ).map((option) => (
+                      {field.options.map((option) => (
                         <option key={option}>{option}</option>
                       ))}
                     </select>
@@ -308,7 +513,7 @@ export function EntryDialog({
                       id={`entry-${field.key}`}
                       rows={3}
                       value={fields[field.key] ?? ""}
-                      onChange={(e) => setFields((f) => ({ ...f, [field.key]: e.target.value }))}
+                      onChange={(e) => updateField(field.key, e.target.value)}
                       className="w-full mt-2 border border-border bg-card text-foreground rounded-md p-3 resize-y"
                     />
                   ) : (
@@ -316,38 +521,81 @@ export function EntryDialog({
                       id={`entry-${field.key}`}
                       type={field.type ?? "text"}
                       required={field.required}
-                      min={field.type === "number" ? 0 : undefined}
+                      maxLength={kind === "appliance" && field.key === "category" ? 80 : undefined}
+                      min={field.type === "number" ? (kind === "appliance" && field.key === "power" ? 0.01 : 0) : undefined}
+                      max={kind === "appliance" && field.key === "power" ? 30000 : undefined}
                       step={field.type === "number" ? "any" : undefined}
                       value={fields[field.key] ?? ""}
-                      onChange={(e) => setFields((f) => ({ ...f, [field.key]: e.target.value }))}
+                      onChange={(e) => setFields((f) => {
+                        const value = kind === "appliance" && field.key === "category" ? cleanApplianceText(e.target.value, 80) : e.target.value;
+                        return kind === "appliance" && field.key === "power"
+                          ? { ...f, power: value, ratedPowerSource: value.trim() ? "user-entry" : "user-cleared" }
+                          : { ...f, [field.key]: value, ...(kind === "appliance" && field.key === "category" && f.ratedPowerSource === "user-cleared" ? { ratedPowerSource: "" } : {}) };
+                      })}
                     />
                   )}
                 </label>
-                {kind === "appliance" && field.key === "category" && (
-                  <label htmlFor="entry-device-preset">
-                    Device
-                    <select
-                      id="entry-device-preset"
-                      value={presetChoice}
-                      disabled={!selectedCategory}
-                      onChange={(e) => chooseAppliancePreset(e.target.value)}
-                      className="w-full mt-2"
-                    >
-                      <option value="">
-                        {selectedCategory ? "Select a device" : "Choose a category first"}
-                      </option>
-                      <option value="custom">Custom device / not listed</option>
-                      {availablePresets.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.name} · {preset.watts} W
-                        </option>
-                      ))}
-                    </select>
+                {kind === "appliance" && field.key === "power" && fields["ratedPowerSource"] && (
+                  <p className={`col-span-full -mt-2 text-xs ${fields["ratedPowerSource"] === "category-estimate" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
+                    {fields["ratedPowerSource"] === "category-estimate"
+                      ? `${fields["power"]} W is an approximate category estimate. Edit or clear it; it is not measured.`
+                      : ratedPowerSourceLabel(fields["ratedPowerSource"])}
+                  </p>
+                )}
+                {kind === "appliance" && field.key === "room" && fields["room"] === "Other" && (
+                  <label htmlFor="entry-custom-room">
+                    Room name *
+                    <input id="entry-custom-room" required maxLength={80} value={fields["customRoom"] ?? ""}
+                      onChange={(e) => setFields((f) => ({ ...f, customRoom: cleanApplianceText(e.target.value, 80) }))} />
                   </label>
                 )}
               </Fragment>
             ))}
           </div>
+          {kind === "goal" && (fields["monthlyKwh"] || fields["monthlyCost"]) && (
+            <section className="space-y-3 rounded-md border border-border p-4">
+              <div>
+                <h3 className="text-sm font-medium">Estimated monthly savings</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Based on your saved appliance use and electricity rate. Review or edit these
+                  estimates.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="text-xs" htmlFor="goal-estimated-kwh">
+                  Estimated energy savings (kWh/month)
+                  <input
+                    id="goal-estimated-kwh"
+                    type="number"
+                    min="0"
+                    step="any"
+                    className="mt-2 w-full"
+                    value={fields["monthlyKwh"] ?? ""}
+                    onChange={(event) =>
+                      setFields((current) => ({ ...current, monthlyKwh: event.target.value }))
+                    }
+                  />
+                </label>
+                <label className="text-xs" htmlFor="goal-estimated-cost">
+                  Estimated cost savings ($/month)
+                  <input
+                    id="goal-estimated-cost"
+                    type="number"
+                    min="0"
+                    step="any"
+                    className="mt-2 w-full"
+                    value={fields["monthlyCost"] ?? ""}
+                    onChange={(event) =>
+                      setFields((current) => ({ ...current, monthlyCost: event.target.value }))
+                    }
+                  />
+                </label>
+              </div>
+              {fields["basis"] && (
+                <p className="text-[11px] leading-5 text-muted-foreground">{fields["basis"]}</p>
+              )}
+            </section>
+          )}
           {kind === "appliance" && (
             <p className="-mt-3 text-[11px] leading-5 text-muted-foreground">
               Preset wattages are typical starting points, not measurements. After saving, GridWise

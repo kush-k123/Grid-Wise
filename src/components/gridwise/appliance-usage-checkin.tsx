@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Clock3 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ratedWatts } from "@/data/appliance-usage";
 import {
   Dialog,
   DialogContent,
@@ -41,7 +42,7 @@ export function ApplianceUsageCheckin({
   onSaved?: () => void;
 }) {
   const { saveEntry } = useWorkspace();
-  const watts = Number(appliance.fields["power"]);
+  const watts = ratedWatts(appliance) ?? 0;
   const validWatts = Number.isFinite(watts) && watts > 0;
   const existing = usagePatternFromFields(appliance.fields);
   const suggested = suggestedUsagePattern(appliance);

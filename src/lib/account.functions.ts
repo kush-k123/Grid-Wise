@@ -3,6 +3,8 @@ import { setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { WorkspaceEntry } from "@/data/workspace";
+import { normalizeApplianceFields } from "@/data/workspace";
+import { categoryRatedPower } from "@/data/appliance-rated-power";
 
 export type AccountProfile = {
   id: string;
@@ -16,7 +18,25 @@ const applianceFieldsSchema = z
 const applianceInput = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(1).max(160),
-  fields: applianceFieldsSchema,
+  fields: applianceFieldsSchema.transform(normalizeApplianceFields),
+}).superRefine(({ fields }, ctx) => {
+  if (!fields["category"]?.trim())
+    ctx.addIssue({ code: "custom", message: "Category is required", path: ["fields", "category"] });
+  if (fields["room"] === "Other" && !fields["customRoom"]?.trim())
+    ctx.addIssue({ code: "custom", message: "Room name is required", path: ["fields", "customRoom"] });
+  if (!fields["room"])
+    ctx.addIssue({ code: "custom", message: "Room is required", path: ["fields", "room"] });
+  const powerText = fields["power"]?.trim() ?? "";
+  if (powerText) {
+    const power = Number(powerText);
+    if (!Number.isFinite(power) || power <= 0 || power > 30_000)
+      ctx.addIssue({ code: "custom", message: "Rated power must be between 0 and 30000 W", path: ["fields", "power"] });
+  }
+  const source = fields["ratedPowerSource"];
+  if (source && !["category-estimate", "user-entry", "user-cleared", "photo-analysis", "energy-star-catalog", "unknown"].includes(source))
+    ctx.addIssue({ code: "custom", message: "Invalid rated power source", path: ["fields", "ratedPowerSource"] });
+  if (source === "category-estimate" && Number(powerText) !== categoryRatedPower(fields["category"]))
+    ctx.addIssue({ code: "custom", message: "Category estimate does not match the appliance category", path: ["fields", "power"] });
 });
 
 function stringFields(value: unknown): Record<string, string> {
@@ -85,7 +105,10 @@ export const listMyAppliances = createServerFn({ method: "GET" })
       .select("id, name, fields")
       .order("created_at", { ascending: true });
     if (error) throw new Error("Could not load your saved appliances");
-    return data.map(applianceEntry);
+  return data.map((row) => {
+    const entry = applianceEntry(row);
+    return { ...entry, fields: normalizeApplianceFields(entry.fields) };
+  });
   });
 
 export const saveMyAppliance = createServerFn({ method: "POST" })
@@ -108,7 +131,8 @@ export const saveMyAppliance = createServerFn({ method: "POST" })
       .select("id, name, fields")
       .single();
     if (error || !saved) throw new Error("Could not save this appliance");
-    return applianceEntry(saved);
+    const entry = applianceEntry(saved);
+    return { ...entry, fields: normalizeApplianceFields(entry.fields) };
   });
 
 export const deleteMyAppliance = createServerFn({ method: "POST" })

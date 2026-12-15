@@ -1,7 +1,34 @@
-import { applianceCategories } from "./appliance-presets";
+export const applianceRooms = ["Kitchen", "Living room", "Bedroom", "Bathroom", "Laundry room", "Garage", "Other"];
+export function applianceRoom(fields: Record<string, string>): string {
+  const room = fields["room"]?.trim();
+  if (room && room !== "Other") return room;
+  if (room === "Other") return fields["customRoom"]?.trim() || "Other";
+  return fields["location"]?.trim() || "";
+}
+export function cleanApplianceText(value: string, maxLength: number): string {
+  return value.replace(/[<>]/g, "").trim().slice(0, maxLength);
+}
+export function normalizeApplianceFields(fields: Record<string, string>): Record<string, string> {
+  const next = { ...fields };
+  if (next["category"] !== undefined) next["category"] = cleanApplianceText(next["category"], 80);
+  if (next["customRoom"] !== undefined) next["customRoom"] = cleanApplianceText(next["customRoom"], 80);
+  const oldRoom = cleanApplianceText(next["location"] ?? "", 80);
+  if (!next["room"] && oldRoom) {
+    if (applianceRooms.includes(oldRoom)) next["room"] = oldRoom;
+    else {
+      next["room"] = "Other";
+      next["customRoom"] = oldRoom;
+    }
+  } else if (next["room"] && !applianceRooms.includes(next["room"])) {
+    next["customRoom"] = cleanApplianceText(next["room"], 80);
+    next["room"] = "Other";
+  }
+  delete next["location"];
+  return next;
+}
 
-/** Client-side, browser-local safeguard; account-wide enforcement needs backend storage. */
-export const MAX_NEW_GOALS_PER_DAY = 5;
+/** Maximum successful AI goal drafts per server quota bucket in its local calendar day. */
+export const MAX_AI_GOALS_PER_DAY = 5;
 
 export type EntryKind =
   "appliance" | "usage" | "saving" | "goal" | "asset" | "connection" | "scenario" | "report";
@@ -74,14 +101,14 @@ export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
       {
         key: "category",
         label: "Category",
-        options: applianceCategories,
+        required: true,
       },
       { key: "manufacturer", label: "Manufacturer" },
       { key: "model", label: "Model" },
       { key: "power", label: "Rated power (W)", type: "number" },
       { key: "voltage", label: "Voltage (V)", type: "number" },
       { key: "usage", label: "Monthly consumption (kWh, optional)", type: "number" },
-      { key: "location", label: "Room" },
+      { key: "room", label: "Room", options: applianceRooms, required: true },
     ],
   },
   usage: {

@@ -17,7 +17,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [displayName, setDisplayName] = useState("");
 
   useEffect(() => {
-    setDisplayName(window.localStorage.getItem(DISPLAY_NAME_KEY) ?? "");
+    try {
+      setDisplayName(window.localStorage.getItem(DISPLAY_NAME_KEY) ?? "");
+    } catch {
+      setDisplayName("");
+    }
   }, []);
 
   const saveDisplayName = useCallback(async (value: string) => {

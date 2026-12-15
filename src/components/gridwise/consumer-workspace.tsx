@@ -31,9 +31,11 @@ import { AppShell, Metric, PageHeading, PanelTitle } from "./shared";
 import { useWorkspace } from "./workspace-store";
 import { EntryDialog } from "./entry-dialog";
 import { EmptyState, EntriesList, EntryActions } from "./user-entries";
-import { MAX_NEW_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
+import { applianceRoom, MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
 import { ApplianceUsageHistory } from "./appliance-usage";
 import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
+import { ratedWatts } from "@/data/appliance-usage";
+import { applianceRatedPowerSource, ratedPowerSourceLabel } from "@/data/appliance-rated-power";
 import {
   applianceMonthlyKwh,
   applianceNeedsUsage,
@@ -97,7 +99,7 @@ export function ConsumerOverview() {
     for (const appliance of appliances) {
       const energy = applianceMonthlyKwh(appliance);
       if (!energy) continue;
-      const type = inferApplianceType(appliance.name, appliance.fields["category"]);
+      const type = appliance.fields["category"]?.trim() || "Uncategorized";
       totals.set(type, (totals.get(type) ?? 0) + energy.kwh);
     }
     return [...totals.entries()].map(([name, kwh]) => ({ name, kwh }));
@@ -176,7 +178,7 @@ export function ConsumerOverview() {
                       <p className="truncate text-sm">{appliance.name}</p>
                       <p className="mt-1 truncate text-xs text-muted-foreground">
                         {appliance.fields["category"] ||
-                          appliance.fields["location"] ||
+                          applianceRoom(appliance.fields) ||
                           "Appliance"}
                       </p>
                     </div>
@@ -429,24 +431,6 @@ export function ConsumerOverview() {
   );
 }
 
-function inferApplianceType(name: string, category = ""): string {
-  const value = name.toLowerCase();
-  if (/refrigerat|freezer/.test(value)) return "Refrigerator";
-  if (/dishwasher/.test(value)) return "Dishwasher";
-  if (/washer|washing machine|dryer/.test(value)) return "Washing machine";
-  if (/tv|television|computer|laptop|game|electronics/.test(value)) return "TV / electronics";
-  if (/oven|range|cook|microwave|stove/.test(value)) return "Cooking";
-  const categoryType: Record<string, string> = {
-    "Heating & cooling": "Heating & cooling",
-    Laundry: "Washing machine",
-    Electronics: "TV / electronics",
-    Lighting: "Lighting",
-    Kitchen: "Cooking",
-    "Home & personal care": "Home & personal care",
-  };
-  return categoryType[category] || "Other appliances";
-}
-
 export function HomeEnergyPage() {
   return (
     <AppShell mode="consumer" title="Home Energy">
@@ -553,7 +537,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                             {a.fields["manufacturer"] || a.fields["category"]}
                           </small>
                         </td>
-                        <td>{a.fields["power"] ? `${a.fields["power"]} W` : "—"}</td>
+                        <td>{ratedWatts(a) ? <>{ratedWatts(a)} W<small className="block text-muted-foreground mt-1">{ratedPowerSourceLabel(applianceRatedPowerSource(a.fields))}</small></> : "—"}</td>
                         <td>
                           {energy ? (
                             <>
@@ -566,7 +550,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                             <span className="text-muted-foreground">Not set</span>
                           )}
                         </td>
-                        <td>{a.fields["location"] || "—"}</td>
+                        <td>{applianceRoom(a.fields) || "—"}</td>
                         <td>
                           <div className="flex items-center justify-end gap-1">
                             <Button
@@ -769,8 +753,8 @@ export function BreakdownPage() {
                       <div className="min-w-0">
                         <p className="text-sm break-words">{appliance.name}</p>
                         <p className="mt-1 text-[10px] text-muted-foreground">
-                          {appliance.fields["power"]
-                            ? `${appliance.fields["power"]} W rated`
+                          {ratedWatts(appliance)
+                            ? `${ratedWatts(appliance)} W ${applianceRatedPowerSource(appliance.fields) === "category-estimate" ? "estimated" : "rated"}`
                             : "Rated power missing"}
                         </p>
                       </div>
@@ -778,11 +762,11 @@ export function BreakdownPage() {
                         size="sm"
                         variant="outline"
                         onClick={() =>
-                          appliance.fields["power"] ? setCheckin(appliance) : setEditing(appliance)
+                          ratedWatts(appliance) ? setCheckin(appliance) : setEditing(appliance)
                         }
                       >
-                        {appliance.fields["power"] ? <Clock3 /> : <ScanLine />}
-                        {appliance.fields["power"] ? "Set usage" : "Add rated power"}
+                        {ratedWatts(appliance) ? <Clock3 /> : <ScanLine />}
+                        {ratedWatts(appliance) ? "Set usage" : "Add rated power"}
                       </Button>
                     </div>
                   ))}
@@ -942,8 +926,9 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
           }
         />
         <p className="mb-5 text-[10px] leading-5 text-muted-foreground">
-          Up to {MAX_NEW_GOALS_PER_DAY} new goals per day are allowed in this browser. Editing a
-          goal or updating its status does not count toward the limit.
+          Up to {MAX_AI_GOALS_PER_DAY} successful AI goal drafts per network per local day. People
+          sharing a network may share this limit; it is not account-based. Manual goal creation is
+          unlimited.
         </p>
         {appliances.length === 0 ? (
           <EmptyState
@@ -1072,7 +1057,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
               <section className="panel mt-7">
                 <PanelTitle
                   title={
-                    missing.some((appliance) => !appliance.fields["power"])
+                    missing.some((appliance) => !ratedWatts(appliance))
                       ? "Complete appliance details"
                       : "Add usage to unlock more ideas"
                   }
@@ -1087,8 +1072,8 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                       <div className="min-w-0">
                         <p className="text-sm break-words">{appliance.name}</p>
                         <p className="mt-1 text-[10px] text-muted-foreground">
-                          {appliance.fields["power"]
-                            ? `${appliance.fields["power"]} W rated`
+                          {ratedWatts(appliance)
+                            ? `${ratedWatts(appliance)} W ${applianceRatedPowerSource(appliance.fields) === "category-estimate" ? "estimated" : "rated"}`
                             : "Rated power missing"}
                         </p>
                       </div>
@@ -1096,11 +1081,11 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                         size="sm"
                         variant="outline"
                         onClick={() =>
-                          appliance.fields["power"] ? setCheckin(appliance) : setEditing(appliance)
+                          ratedWatts(appliance) ? setCheckin(appliance) : setEditing(appliance)
                         }
                       >
-                        {appliance.fields["power"] ? <Clock3 /> : <ScanLine />}
-                        {appliance.fields["power"] ? "Set usage" : "Add rated power"}
+                        {ratedWatts(appliance) ? <Clock3 /> : <ScanLine />}
+                        {ratedWatts(appliance) ? "Set usage" : "Add rated power"}
                       </Button>
                     </div>
                   ))}

@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { elapsedMs, energyKwh, formatDuration, ratedWatts } from "@/data/appliance-usage";
-import type { WorkspaceEntry } from "@/data/workspace";
+import { applianceRoom, type WorkspaceEntry } from "@/data/workspace";
 import { useWorkspace } from "./workspace-store";
 import { EntryDialog } from "./entry-dialog";
 import { PanelTitle } from "./shared";
@@ -172,7 +172,7 @@ export function ApplianceUsageTracker() {
     ? state.entries.filter(
         (entry) =>
           entry.kind === "appliance" &&
-          `${entry.name} ${entry.fields["category"] ?? ""} ${entry.fields["location"] ?? ""}`
+          `${entry.name} ${entry.fields["category"] ?? ""} ${applianceRoom(entry.fields)}`
             .toLowerCase()
             .includes(query.trim().toLowerCase()),
       )

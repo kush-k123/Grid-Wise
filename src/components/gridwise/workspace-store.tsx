@@ -11,52 +11,17 @@ import {
 import { usageReducer, type UsageAction, type UsageState } from "@/data/appliance-usage";
 import {
   createWorkspaceState,
+  normalizeApplianceFields,
   workspaceReducer,
   type WorkspaceAction,
   type WorkspaceEntry,
   type WorkspaceState,
-  MAX_NEW_GOALS_PER_DAY,
 } from "@/data/workspace";
 import { browserStorage, loadEngineerEntries, saveEngineerEntries } from "@/data/workspace-storage";
+import type { GoalSuggestionHistory } from "@/lib/goal-suggestion.functions";
 
 const APPLIANCES_KEY = "gridwise:appliances:v1";
 const GOALS_KEY = "gridwise:goals:v1";
-const GOAL_CREATION_LOG_KEY = "gridwise:goal-creations:v1";
-
-type GoalCreationLog = { day: string; count: number };
-
-function localDayKey(date = new Date()): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-function readGoalCreationLog(): GoalCreationLog {
-  const today = localDayKey();
-  const raw = window.localStorage.getItem(GOAL_CREATION_LOG_KEY);
-  if (!raw) return { day: today, count: 0 };
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "day" in parsed &&
-      parsed.day === today &&
-      "count" in parsed &&
-      typeof parsed.count === "number" &&
-      Number.isInteger(parsed.count) &&
-      parsed.count >= 0
-    ) {
-      return { day: today, count: parsed.count };
-    }
-    return { day: today, count: 0 };
-  } catch {
-    throw new Error("The daily goal limit could not be checked in this browser.");
-  }
-}
-
 function readLocalAppliances(): WorkspaceEntry[] {
   try {
     const raw = window.localStorage.getItem(APPLIANCES_KEY);
@@ -72,7 +37,7 @@ function readLocalAppliances(): WorkspaceEntry[] {
         Boolean(entry.fields) &&
         typeof entry.fields === "object" &&
         !Array.isArray(entry.fields),
-    );
+    ).map((entry) => ({ ...entry, fields: normalizeApplianceFields(entry.fields) }));
   } catch {
     return [];
   }
@@ -120,6 +85,8 @@ type WorkspaceContextValue = {
   usageDispatch: Dispatch<UsageAction>;
   activeScenarioId: string | null;
   setActiveScenarioId: (id: string | null) => void;
+  recentAiGoalSuggestions: GoalSuggestionHistory[];
+  recordAiGoalSuggestion: (suggestion: GoalSuggestionHistory) => void;
 } | null;
 
 // Reuse one context across hot reloads so live edits don't detach pages from the provider.
@@ -132,6 +99,9 @@ const WorkspaceContext = (contextStore.__gridwiseWorkspaceContext ??=
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(workspaceReducer, undefined, createWorkspaceState);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
+  const [recentAiGoalSuggestions, setRecentAiGoalSuggestions] = useState<GoalSuggestionHistory[]>(
+    [],
+  );
   const [usageState, usageDispatch] = useReducer(usageReducer, { timers: [], history: [] });
   const [appliancesLoading, setAppliancesLoading] = useState(true);
   const [applianceSaving, setApplianceSaving] = useState(false);
@@ -179,38 +149,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (entry.kind === "goal") {
       const entries = readLocalGoals();
       const saved = { ...entry, name: entry.name.trim() };
-      const isNewGoal = !entries.some((candidate) => candidate.id === saved.id);
-      const updated = !isNewGoal
+      const updated = entries.some((candidate) => candidate.id === saved.id)
         ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
         : [...entries, saved];
-
-      let previousCreationLog: string | null = null;
       try {
-        if (isNewGoal) {
-          previousCreationLog = window.localStorage.getItem(GOAL_CREATION_LOG_KEY);
-          const log = readGoalCreationLog();
-          if (log.count >= MAX_NEW_GOALS_PER_DAY) {
-            throw new Error(
-              `You reached the limit of ${MAX_NEW_GOALS_PER_DAY} new goals in this browser today. Edits and progress updates are still available.`,
-            );
-          }
-          window.localStorage.setItem(
-            GOAL_CREATION_LOG_KEY,
-            JSON.stringify({ day: log.day, count: log.count + 1 }),
-          );
-        }
         writeLocalGoals(updated);
       } catch (error) {
-        if (isNewGoal) {
-          try {
-            if (previousCreationLog === null) window.localStorage.removeItem(GOAL_CREATION_LOG_KEY);
-            else window.localStorage.setItem(GOAL_CREATION_LOG_KEY, previousCreationLog);
-          } catch {
-            // Keep the original save error if local rollback is unavailable.
-          }
-        }
-        if (error instanceof Error && error.message.startsWith("You reached the limit"))
-          throw error;
         throw new Error("This goal could not be saved in this browser.", { cause: error });
       }
       dispatch({ type: "save", entry: saved });
@@ -270,6 +214,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const retryAppliances = useCallback(() => setReloadIndex((value) => value + 1), []);
+  const recordAiGoalSuggestion = useCallback((suggestion: GoalSuggestionHistory) => {
+    setRecentAiGoalSuggestions((current) => [...current, suggestion].slice(-20));
+  }, []);
 
   return (
     <WorkspaceContext.Provider
@@ -286,6 +233,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         usageDispatch,
         activeScenarioId,
         setActiveScenarioId,
+        recentAiGoalSuggestions,
+        recordAiGoalSuggestion,
       }}
     >
       {children}

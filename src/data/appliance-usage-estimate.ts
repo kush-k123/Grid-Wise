@@ -1,4 +1,5 @@
 import type { WorkspaceEntry } from "./workspace";
+import { ratedWatts } from "./appliance-usage";
 
 export type UsageFrequency = "daily" | "weekly" | "monthly";
 
@@ -92,7 +93,7 @@ export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | nu
 
   const pattern = usagePatternFromFields(entry.fields);
   if (pattern) {
-    const watts = positiveNumber(entry.fields["power"]);
+    const watts = ratedWatts(entry);
     if (watts === null) return null;
     const kwh = monthlyEnergyKwh(
       watts,
@@ -122,7 +123,7 @@ export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | nu
 }
 
 export function energySourceLabel(source: ApplianceEnergy["source"]): string {
-  if (source === "usage-pattern") return "From your usage pattern";
+  if (source === "usage-pattern") return "Estimated from your usage pattern";
   if (source === "catalog-estimate") return "Catalog or photo estimate";
   if (source === "model-estimate") return "AI model recall · unverified";
   return "Monthly value you entered";
