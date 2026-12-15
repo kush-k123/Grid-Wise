@@ -32,9 +32,6 @@ function JudgesPage() {
           <div className="mt-4 flex min-h-52 flex-col items-center justify-center rounded-lg border border-[var(--hero-line)] bg-[color-mix(in_oklch,var(--hero)_94%,var(--primary))] p-6 text-center sm:min-h-72">
             <Play aria-hidden="true" className="mb-3 text-primary" size={30} />
             <p className="font-medium">Video coming soon</p>
-            <p className="mt-2 max-w-md text-sm leading-6 text-[var(--hero-muted)]">
-              No demo video or video URL is included in the project files yet.
-            </p>
           </div>
         </section>
 
