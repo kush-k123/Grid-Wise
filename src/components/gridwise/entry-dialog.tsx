@@ -44,6 +44,7 @@ import type { ApplianceIdentification } from "@/lib/appliance-scan.functions";
 import { AppliancePhotoScan } from "./appliance-photo-scan";
 import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
 import { useWorkspace } from "./workspace-store";
+import { useConsumerTheme } from "./consumer-theme";
 import { useCity } from "./city-store";
 import {
   getAiGoalQuota,
@@ -123,6 +124,7 @@ export function EntryDialog({
 }) {
   const { state, saveEntry, applianceSaving, recentAiGoalSuggestions, recordAiGoalSuggestion } =
     useWorkspace();
+  const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const [submitting, setSubmitting] = useState(false);
   const [usageEditorOpen, setUsageEditorOpen] = useState(false);
   const [usageSourceEntry, setUsageSourceEntry] = useState<WorkspaceEntry | undefined>(
@@ -527,7 +529,7 @@ export function EntryDialog({
       }}
     >
       <DialogContent
-        className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : ""}`}
+        className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : consumerDialogClass}`}
       >
         <DialogHeader>
           <DialogTitle>

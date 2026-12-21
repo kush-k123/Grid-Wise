@@ -10,8 +10,10 @@ import {
   Home,
   LayoutDashboard,
   MapPin,
+  Moon,
   Network,
   Settings,
+  Sun,
   UserRound,
   Wrench,
   Zap,
@@ -21,6 +23,7 @@ import { useState, type ReactNode } from "react";
 import { useCity } from "./city-store";
 import { useAuth } from "./auth-store";
 import { AccountPanel } from "./account-panel";
+import { useConsumerTheme } from "./consumer-theme";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,9 +111,10 @@ export function AppShell({
   const engineer = mode === "engineer";
   const { dataset } = useCity();
   const { profile } = useAuth();
+  const consumerTheme = useConsumerTheme();
   if (embedded) return <>{children}</>;
   return (
-    <div className={`app-shell ${engineer ? "dark grid-shell" : ""}`}>
+    <div className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName}`}>
       <aside className="app-sidebar">
         <Brand />
         <div>
@@ -164,6 +168,18 @@ export function AppShell({
                 {engineer ? "Session workspace" : "Browser-local workspace"}
               </small>
             </div>
+            {!engineer && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="consumer-theme-toggle"
+                aria-label={consumerTheme.isDark ? "Switch to light mode" : "Switch to dark mode"}
+                title={consumerTheme.isDark ? "Switch to light mode" : "Switch to dark mode"}
+                onClick={consumerTheme.toggleTheme}
+              >
+                {consumerTheme.isDark ? <Sun size={16} /> : <Moon size={16} />}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -200,7 +216,7 @@ export function AppShell({
           if (!open) setDialog(null);
         }}
       >
-        <DialogContent>
+        <DialogContent className={engineer ? undefined : consumerTheme.dialogClassName}>
           <DialogHeader>
             <DialogTitle>{dialog === "profile" ? "Your workspace" : "Notifications"}</DialogTitle>
             <DialogDescription>

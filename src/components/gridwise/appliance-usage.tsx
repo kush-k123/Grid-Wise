@@ -21,6 +21,7 @@ import {
 } from "@/data/appliance-usage-estimate";
 import { applianceRoom, type WorkspaceEntry } from "@/data/workspace";
 import { useWorkspace } from "./workspace-store";
+import { useConsumerTheme } from "./consumer-theme";
 import { EntryDialog } from "./entry-dialog";
 import { PanelTitle } from "./shared";
 
@@ -32,6 +33,7 @@ function ManualUsageDialog({
   onClose: () => void;
 }) {
   const { state, usageDispatch } = useWorkspace();
+  const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const [selectedId, setSelectedId] = useState(appliance?.id ?? "");
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("30");
@@ -72,7 +74,7 @@ function ManualUsageDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className={consumerDialogClass}>
         <DialogHeader>
           <DialogTitle>Log appliance time</DialogTitle>
           <DialogDescription>
@@ -357,6 +359,7 @@ export function ApplianceUsageTracker() {
 
 export function ApplianceUsageHistory() {
   const { usageState, usageDispatch, state, dispatch } = useWorkspace();
+  const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const [manual, setManual] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const hasHistory =
@@ -435,7 +438,7 @@ export function ApplianceUsageHistory() {
       )}
       {manual && <ManualUsageDialog onClose={() => setManual(false)} />}
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>
-        <DialogContent>
+        <DialogContent className={consumerDialogClass}>
           <DialogHeader>
             <DialogTitle>Delete all usage history?</DialogTitle>
             <DialogDescription>

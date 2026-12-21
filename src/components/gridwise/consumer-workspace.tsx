@@ -28,10 +28,12 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AppShell, Metric, PageHeading, PanelTitle } from "./shared";
+import { useConsumerTheme } from "./consumer-theme";
 import { useWorkspace } from "./workspace-store";
 import { EntryDialog } from "./entry-dialog";
 import { EmptyState, EntriesList, EntryActions } from "./user-entries";
 import { applianceRoom, MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
+import { getAppliancePreset } from "@/data/appliance-presets";
 import { ApplianceEstimateHistory, ApplianceUsageHistory } from "./appliance-usage";
 import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
 import { ratedWatts } from "@/data/appliance-usage";
@@ -110,12 +112,12 @@ import {
 } from "@/components/ui/dialog";
 
 const breakdownColors = [
-  "oklch(0.72 0.15 175)",
-  "oklch(0.68 0.14 215)",
-  "oklch(0.75 0.15 75)",
-  "oklch(0.65 0.16 300)",
-  "oklch(0.63 0.2 25)",
-  "oklch(0.61 0.14 160)",
+  "#10B981",
+  "#059669",
+  "#34D399",
+  "#065F46",
+  "#6EE7B7",
+  "#047857",
 ];
 
 function sharePercent(value: number, total: number): number {
@@ -139,6 +141,7 @@ function usageComparisonLabel(entry: WorkspaceEntry): string | null {
 
 export function ConsumerOverview() {
   const { state, appliancesLoading } = useWorkspace();
+  const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const [add, setAdd] = useState(false);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [chartOpen, setChartOpen] = useState(false);
@@ -400,7 +403,7 @@ export function ConsumerOverview() {
       )}
       {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
       <Dialog open={chartOpen} onOpenChange={setChartOpen}>
-        <DialogContent className="energy-chart-dialog max-w-4xl overflow-y-auto">
+        <DialogContent className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}`}>
           <DialogHeader>
             <DialogTitle>Energy by appliance</DialogTitle>
             <DialogDescription>
@@ -595,13 +598,19 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                     const energy = applianceMonthlyKwh(a);
                     const assumption = operatingAssumption(a);
                     const comparisonLabel = usageComparisonLabel(a);
+                    const applianceType =
+                      (a.fields["presetId"]
+                        ? getAppliancePreset(a.fields["category"] ?? "", a.fields["presetId"])?.name
+                        : undefined) || a.fields["category"]?.trim();
                     return (
                       <tr key={a.id}>
                         <td>
                           {a.name}
-                          <small className="block text-muted-foreground mt-1">
-                            {a.fields["manufacturer"] || a.fields["category"]}
-                          </small>
+                          {applianceType && (
+                            <small className="block text-muted-foreground mt-1">
+                              {applianceType}
+                            </small>
+                          )}
                         </td>
                         <td>
                           {watts !== null ? (
@@ -1010,14 +1019,9 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
           title="Savings opportunities"
           description="Estimated ways to reduce electricity use and track the changes as goals."
           action={
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" onClick={() => setCreatingGoal(true)}>
-                <Target /> Create a goal
-              </Button>
-              <Button variant="outline" onClick={() => setAdd(true)}>
-                <Plus /> Add appliance
-              </Button>
-            </div>
+            <Button variant="outline" onClick={() => setCreatingGoal(true)}>
+              <Target /> Create a goal
+            </Button>
           }
         />
         <p className="mb-5 text-[10px] leading-5 text-muted-foreground">
