@@ -4,20 +4,16 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { WorkspaceEntry } from "@/data/workspace";
 import { normalizeApplianceFields } from "@/data/workspace";
-<<<<<<< HEAD
 import {
   resolveRatedPowerFields,
   validateRatedPowerFields,
 } from "@/data/appliance-rated-power";
 import { validateUsageFields } from "@/data/appliance-usage-estimate";
-=======
-import { categoryRatedPower } from "@/data/appliance-rated-power";
-import { validateApplianceNumericFields } from "@/data/appliance-assumptions";
+import { validateOperatingAssumptionInputs } from "@/data/appliance-assumptions";
 import {
   normalizeStoredApplianceFields,
   validateUsageHistoryField,
 } from "@/data/appliance-usage-history";
->>>>>>> elder-cape
 
 export type AccountProfile = {
   id: string;
@@ -45,20 +41,12 @@ const applianceInput = z.object({
   for (const issue of validateUsageFields(fields)) {
     ctx.addIssue({ code: "custom", message: issue.message, path: ["fields", issue.field] });
   }
-<<<<<<< HEAD
-=======
-  const source = fields["ratedPowerSource"];
-  if (source && !["category-estimate", "user-entry", "user-cleared", "photo-analysis", "energy-star-catalog", "unknown"].includes(source))
-    ctx.addIssue({ code: "custom", message: "Invalid rated power source", path: ["fields", "ratedPowerSource"] });
-  if (source === "category-estimate" && Number(powerText) !== categoryRatedPower(fields["category"]))
-    ctx.addIssue({ code: "custom", message: "Category estimate does not match the appliance category", path: ["fields", "power"] });
   for (const message of [
-    ...validateApplianceNumericFields(fields),
+    ...validateOperatingAssumptionInputs(fields),
     ...validateUsageHistoryField(fields["usageHistory"]),
   ]) {
     ctx.addIssue({ code: "custom", message, path: ["fields"] });
   }
->>>>>>> elder-cape
 });
 
 function stringFields(value: unknown): Record<string, string> {
@@ -155,14 +143,7 @@ export const saveMyAppliance = createServerFn({ method: "POST" })
       .single();
     if (error || !saved) throw new Error("Could not save this appliance");
     const entry = applianceEntry(saved);
-<<<<<<< HEAD
-    return {
-      ...entry,
-      fields: resolveRatedPowerFields(normalizeApplianceFields(entry.fields)),
-    };
-=======
     return { ...entry, fields: normalizeStoredApplianceFields(entry.fields) };
->>>>>>> elder-cape
   });
 
 export const deleteMyAppliance = createServerFn({ method: "POST" })

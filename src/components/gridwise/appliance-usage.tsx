@@ -8,19 +8,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-<<<<<<< HEAD
-import { elapsedMs, energyKwh, formatDuration, ratedWatts } from "@/data/appliance-usage";
-import { isEstimatedRatedPower } from "@/data/appliance-rated-power";
-import { MAX_HOURS_PER_USE, runtimePartsToMs } from "@/data/appliance-usage-estimate";
-=======
 import { elapsedMs, energyKwh, formatDuration } from "@/data/appliance-usage";
 import { operatingAssumption } from "@/data/appliance-assumptions";
 import {
   describeSnapshotAssumption,
   parseUsageHistory,
 } from "@/data/appliance-usage-history";
-import { formatKwh } from "@/data/appliance-usage-estimate";
->>>>>>> elder-cape
+import {
+  formatKwh,
+  MAX_HOURS_PER_USE,
+  runtimePartsToMs,
+} from "@/data/appliance-usage-estimate";
 import { applianceRoom, type WorkspaceEntry } from "@/data/workspace";
 import { useWorkspace } from "./workspace-store";
 import { EntryDialog } from "./entry-dialog";
@@ -46,34 +44,15 @@ function ManualUsageDialog({
   const selected = state.entries.find(
     (entry) => entry.id === selectedId && entry.kind === "appliance",
   );
-<<<<<<< HEAD
-  const watts = selected ? ratedWatts(selected) : null;
+  const assumption = selected ? operatingAssumption(selected) : null;
+  const watts = assumption?.averageWatts ?? null;
   const durationMs = runtimePartsToMs(Number(hours), Number(minutes), Number(seconds));
   function submit(event: FormEvent) {
     event.preventDefault();
     const recordedAt = new Date(`${date}T12:00:00`).getTime();
     if (!selected || watts === null || durationMs === null || !Number.isFinite(recordedAt)) {
       setError(
-        `Choose an appliance with rated power and enter a valid runtime (hours 0–${MAX_HOURS_PER_USE}, minutes 0–59, seconds 0–59, greater than zero).`,
-=======
-  const assumption = selected ? operatingAssumption(selected) : null;
-  const watts = assumption?.averageWatts ?? null;
-  const durationMs = (Number(hours) * 60 + Number(minutes)) * 60_000;
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const recordedAt = new Date(`${date}T12:00:00`).getTime();
-    if (
-      !selected ||
-      watts === null ||
-      !Number.isFinite(durationMs) ||
-      durationMs <= 0 ||
-      Number(hours) < 0 ||
-      Number(minutes) < 0 ||
-      !Number.isFinite(recordedAt)
-    ) {
-      setError(
-        "Choose an appliance with rated power or operating assumptions and enter a time greater than zero.",
->>>>>>> elder-cape
+        `Choose an appliance with rated power or operating assumptions and enter a valid runtime (hours 0–${MAX_HOURS_PER_USE}, minutes 0–59, seconds 0–59, greater than zero).`,
       );
       return;
     }
@@ -97,7 +76,8 @@ function ManualUsageDialog({
         <DialogHeader>
           <DialogTitle>Log appliance time</DialogTitle>
           <DialogDescription>
-            Energy is estimated from rated power, not measured. Saved for this session only.
+            Energy is estimated from average operating power assumptions, not measured. Saved for
+            this session only.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
@@ -173,15 +153,10 @@ function ManualUsageDialog({
           </div>
           <p className="text-xs text-muted-foreground">
             {watts === null
-<<<<<<< HEAD
-              ? "Rated power is needed. Add it or an information-sticker photo in My Appliances."
+              ? "Rated power or an operating assumption is needed. Add it in My Appliances."
               : durationMs === null
                 ? "Enter a valid runtime greater than zero."
-                : `${watts} W${selected && isEstimatedRatedPower(selected.fields) ? " estimated" : ""} · ${formatDuration(durationMs)} · ${energyKwh(watts, durationMs).toFixed(4)} kWh estimated`}
-=======
-              ? "Rated power or an operating assumption is needed. Add it in My Appliances."
-              : `${Math.round(watts * 10) / 10} W est. average · ${energyKwh(watts, Math.max(0, durationMs)).toFixed(4)} kWh estimated`}
->>>>>>> elder-cape
+                : `${Math.round(watts * 10) / 10} W est. average · ${formatDuration(durationMs)} · ${energyKwh(watts, durationMs).toFixed(4)} kWh estimated`}
           </p>
           {assumption?.note && (
             <p className="text-[11px] leading-5 text-muted-foreground">{assumption.note}</p>
@@ -270,13 +245,8 @@ export function ApplianceUsageTracker() {
                   <h3 className="text-sm break-words">{appliance.name}</h3>
                   <p className="text-xs text-muted-foreground mt-1">
                     {watts === null
-<<<<<<< HEAD
-                      ? "Rated power is needed for an energy estimate"
-                      : `${watts} W${isEstimatedRatedPower(appliance.fields) ? " estimated" : ""}`}
-=======
                       ? "Rated power or an operating assumption is needed for an energy estimate"
                       : `${Math.round(watts * 10) / 10} W est. average · ${assumption?.label}`}
->>>>>>> elder-cape
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -520,7 +490,7 @@ export function ApplianceEstimateHistory() {
           changeLabel =
             Math.abs(delta) < 1e-6
               ? "No change"
-              : `${delta > 0 ? "+" : ""}${formatKwh(Math.abs(delta))} kWh${
+              : `${delta > 0 ? "+" : "-"}${formatKwh(Math.abs(delta))} kWh${
                   percent === null
                     ? ""
                     : ` (${delta > 0 ? "+" : ""}${percent.toFixed(0)}%)`

@@ -1,9 +1,5 @@
 import type { WorkspaceEntry } from "./workspace";
-<<<<<<< HEAD
-import { categoryRatedPower, parseRatedPowerWatts } from "./appliance-rated-power";
-=======
 import { operatingAssumption, ratedPowerWatts } from "./appliance-assumptions";
->>>>>>> elder-cape
 
 export type ApplianceTimer = {
   applianceId: string;

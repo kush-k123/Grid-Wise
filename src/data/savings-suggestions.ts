@@ -1,11 +1,10 @@
 import type { WorkspaceEntry } from "./workspace";
-<<<<<<< HEAD
-import { ratedWatts } from "./appliance-usage";
 import { applianceRatedPowerSource } from "./appliance-rated-power";
-=======
-import { operatingAssumption } from "./appliance-assumptions";
+import {
+  operatingAssumption,
+  type OperatingAssumptionSource,
+} from "./appliance-assumptions";
 import { compareApplianceUsage } from "./appliance-usage-history";
->>>>>>> elder-cape
 import {
   applianceMonthlyKwh,
   formatKwh,
@@ -405,7 +404,9 @@ function buildActionPlan(params: {
   totalTrackedKwh: number;
   schedule: UsageSchedule | null;
   monthlyUses: number;
-  watts: number | null;
+  operatingWatts: number | null;
+  assumptionSource: OperatingAssumptionSource | null;
+  dutyCyclePercent: number | null;
   powerIsEstimated: boolean;
 }): ActionPlan | null {
   const {
@@ -416,13 +417,24 @@ function buildActionPlan(params: {
     totalTrackedKwh,
     schedule,
     monthlyUses,
-    watts,
+    operatingWatts,
+    assumptionSource,
+    dutyCyclePercent,
     powerIsEstimated,
   } = params;
+  const roundedWatts = operatingWatts !== null ? Math.round(operatingWatts * 10) / 10 : null;
   const shareNote = formatShareNote(energyKwh, totalTrackedKwh);
-  const wattsNote = watts
-    ? ` at ${watts} W${powerIsEstimated ? " (category estimate)" : ""}`
-    : "";
+  const powerLabel =
+    roundedWatts === null
+      ? ""
+      : assumptionSource === "user-average-power"
+        ? `${roundedWatts} W average operating power`
+        : assumptionSource === "user-duty-cycle"
+          ? `${roundedWatts} W avg (${dutyCyclePercent}% duty cycle${powerIsEstimated ? ", category-estimated rated power" : ""})`
+          : assumptionSource === "default-duty-cycle"
+            ? `${roundedWatts} W avg (estimated ${dutyCyclePercent}% duty cycle${powerIsEstimated ? ", category-estimated rated power" : ""})`
+            : `${roundedWatts} W${powerIsEstimated ? " (category estimate)" : ""}`;
+  const wattsNote = powerLabel ? ` at ${powerLabel}` : "";
   const reductionPercent = Math.round(EFFECTIVE_USAGE_REDUCTION_FRACTION * 100);
   const planningPercent = Math.round(PLANNING_REDUCTION_FRACTION * 100);
   const usesCycleEnergy =
@@ -462,8 +474,8 @@ function buildActionPlan(params: {
     if (timeSavings && savedPerUseHours > 0) {
       const monthlyKwhSaved = Math.min(
         energyKwh,
-        watts && watts > 0
-          ? (watts * savedPerUseHours * monthlyUses) / 1000
+        operatingWatts && operatingWatts > 0
+          ? (operatingWatts * savedPerUseHours * monthlyUses) / 1000
           : energyKwh * (savedPerUseHours / hoursPerUse),
       );
       if (!Number.isFinite(monthlyKwhSaved) || monthlyKwhSaved <= 0) return null;
@@ -485,8 +497,8 @@ function buildActionPlan(params: {
       const cumulativeNote = `Across your saved ${cadenceLabel} schedule, that saves ${cumulativeDuration} per ${periodWord}${monthlyNote}.`;
       const baseRationale = `${appliance.name} uses an estimated ${formatKwh(energyKwh)} kWh/mo${shareNote} across ${monthlyUses.toFixed(1)} ${usePlural}/mo at ${runtimeDuration} each${wattsNote}.`;
       const energyCalculation =
-        watts && watts > 0
-          ? `${powerIsEstimated ? `${watts} W category-estimated power` : `${watts} W rated power`} × ${savedDuration} saved per ${useNoun} × ${monthlyUses.toFixed(1)} ${usePlural}/mo`
+        operatingWatts && operatingWatts > 0
+          ? `${powerLabel || `${roundedWatts} W`} × ${savedDuration} saved per ${useNoun} × ${monthlyUses.toFixed(1)} ${usePlural}/mo`
           : `${formatKwh(energyKwh)} kWh/mo scaled by the ${reductionPercent}% runtime reduction`;
       const baseAssumption = `Estimate assumes each ${useNoun} is ${reductionPercent}% shorter: ${savedDuration} less than your saved ${runtimeDuration} per ${useNoun}, saving ${cumulativeDuration} per ${periodWord}${monthlyNote} across ${monthlyUses.toFixed(1)} ${usePlural}/mo. Energy saved uses ${energyCalculation}; not a measured or guaranteed saving.`;
 
@@ -723,10 +735,10 @@ export function createSavingsSuggestions(
       return [];
     }
 
-<<<<<<< HEAD
     const schedule = usageScheduleFromFields(appliance.fields);
     const monthlyUses = schedule ? usesPerMonth(schedule.frequency, schedule.timesPerPeriod) : 0;
-    const watts = ratedWatts(appliance);
+    const powerAssumption = operatingAssumption(appliance);
+    const comparison = compareApplianceUsage(appliance);
     const plan = buildActionPlan({
       appliance,
       descriptor,
@@ -735,30 +747,11 @@ export function createSavingsSuggestions(
       totalTrackedKwh,
       schedule,
       monthlyUses,
-      watts,
+      operatingWatts: powerAssumption?.averageWatts ?? null,
+      assumptionSource: powerAssumption?.source ?? null,
+      dutyCyclePercent: powerAssumption?.dutyCyclePercent ?? null,
       powerIsEstimated: applianceRatedPowerSource(appliance.fields) === "category-estimate",
     });
-=======
-    const pattern = usagePatternFromFields(appliance.fields);
-    const monthlyUses = pattern ? usesPerMonth(pattern.frequency, pattern.timesPerPeriod) : 0;
-    const isCycleAppliance = /dishwasher|washing machine|clothes washer|washer|dryer/i.test(
-      `${appliance.fields["category"] ?? ""} ${appliance.name}`,
-    );
-    const powerAssumption = operatingAssumption(appliance);
-    const comparison = compareApplianceUsage(appliance);
-    const powerContext =
-      powerAssumption && energy.source === "usage-pattern"
-        ? ` Operating power: ${powerAssumption.note}.`
-        : "";
-    const historyContext =
-      comparison.previousKwh !== null && comparison.currentKwh !== null
-        ? ` Saved history: previous estimate ${comparison.previousKwh.toFixed(2)} kWh/mo${
-            comparison.deltaPercent === null
-              ? ""
-              : `; current is ${comparison.deltaPercent > 0 ? "+" : ""}${comparison.deltaPercent.toFixed(0)}%`
-          }.`
-        : "";
->>>>>>> elder-cape
 
     if (!plan || !Number.isFinite(plan.monthlyKwhSaved) || plan.monthlyKwhSaved <= 0) return [];
 
@@ -773,7 +766,24 @@ export function createSavingsSuggestions(
       return [];
     }
 
-<<<<<<< HEAD
+    const usesCycleEnergy =
+      schedule?.mode === "cycle" &&
+      schedule.energyPerCycleKwh !== null &&
+      schedule.energyPerCycleKwh > 0;
+    const powerContext =
+      powerAssumption && energy.source === "usage-pattern" && !usesCycleEnergy
+        ? ` Operating power: ${powerAssumption.note}.`
+        : "";
+    const historyContext =
+      comparison.previousKwh !== null && comparison.currentKwh !== null
+        ? ` Saved history: previous estimate ${comparison.previousKwh.toFixed(2)} kWh/mo${
+            comparison.deltaPercent === null
+              ? ""
+              : `; current is ${comparison.deltaPercent > 0 ? "+" : ""}${comparison.deltaPercent.toFixed(0)}%`
+          }.`
+        : "";
+    const assumption = `${plan.assumption}${powerContext}${historyContext}`.slice(0, 500);
+
     const sharePercent = totalTrackedKwh > 0 ? (energy.kwh / totalTrackedKwh) * 100 : 0;
     const impact = classifyImpact(plan.monthlyKwhSaved, annualCostSaved, sharePercent);
     const confidence: SavingsSuggestion["confidence"] =
@@ -784,11 +794,6 @@ export function createSavingsSuggestions(
       plan.effort,
       confidence,
     );
-=======
-    if (!Number.isFinite(monthlyKwhSaved) || monthlyKwhSaved <= 0) return [];
-    assumption = `${assumption}${powerContext}${historyContext}`.slice(0, 500);
-    const monthlyCostSaved = monthlyKwhSaved * electricityRate;
->>>>>>> elder-cape
 
     const suggestion: SavingsSuggestion = {
       id: `${appliance.id}:estimated-reduction`,
@@ -808,7 +813,7 @@ export function createSavingsSuggestions(
       confidence,
       priorityScore,
       actionKey: plan.actionKey,
-      assumption: plan.assumption,
+      assumption,
       timeSavedPerUseHours: plan.timeSavedPerUseHours,
       dailyTimeSavedHours: plan.dailyTimeSavedHours,
       weeklyTimeSavedHours: plan.weeklyTimeSavedHours,
@@ -879,7 +884,7 @@ export function goalEntryFromSuggestion(
       impact: suggestion.impact,
       rationale: suggestion.rationale,
       rateSource: suggestion.rateSource,
-      basis: `${suggestion.assumption} Cost estimate uses ${rateLabel}.`,
+      basis: sanitizeGoalText(`${suggestion.assumption} Cost estimate uses ${rateLabel}.`, 600),
       target: share > 0 ? share.toFixed(1) : "",
       status: "Active",
       notes: suggestion.detail,

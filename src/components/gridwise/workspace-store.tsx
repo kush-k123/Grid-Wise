@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { usageReducer, type UsageAction, type UsageState } from "@/data/appliance-usage";
-import { resolveRatedPowerFields } from "@/data/appliance-rated-power";
 import {
   normalizeStoredApplianceFields,
   recordApplianceUsageChange,
@@ -49,7 +48,10 @@ function readLocalAppliances(): WorkspaceEntry[] {
         Boolean(entry.fields) &&
         typeof entry.fields === "object" &&
         !Array.isArray(entry.fields),
-    ).map((entry) => ({ ...entry, fields: normalizeStoredApplianceFields(entry.fields) }));
+    ).map((entry) => ({
+      ...entry,
+      fields: normalizeStoredApplianceFields(stringApplianceFields(entry.fields)),
+    }));
   } catch {
     return [];
   }
@@ -189,8 +191,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         fields: normalizeStoredApplianceFields(entry.fields),
       });
       const updated = previous
-        ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
-        : [...entries, saved];
         ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
         : [...entries, saved];
 

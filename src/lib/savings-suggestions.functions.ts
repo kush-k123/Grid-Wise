@@ -1,8 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createSavingsSuggestions } from "@/data/savings-suggestions";
-import { validateApplianceNumericFields } from "@/data/appliance-assumptions";
-import { validateUsageHistoryField } from "@/data/appliance-usage-history";
+import { validateOperatingAssumptionInputs } from "@/data/appliance-assumptions";
+import { validateRatedPowerFields } from "@/data/appliance-rated-power";
+import { validateUsageFields } from "@/data/appliance-usage-estimate";
+import {
+  MAX_USAGE_HISTORY_CHARS,
+  validateUsageHistoryField,
+} from "@/data/appliance-usage-history";
 import type { WorkspaceEntry } from "@/data/workspace";
 
 const applianceSchema = z
@@ -10,11 +15,17 @@ const applianceSchema = z
     id: z.string().min(1).max(120),
     kind: z.literal("appliance"),
     name: z.string().max(120),
-    fields: z.record(z.string().max(80), z.string().max(2000)).default({}),
+    fields: z.record(z.string().max(80), z.string().max(MAX_USAGE_HISTORY_CHARS)).default({}),
   })
   .superRefine(({ fields }, ctx) => {
+    for (const issue of validateRatedPowerFields(fields)) {
+      ctx.addIssue({ code: "custom", message: issue.message, path: ["fields", issue.field] });
+    }
+    for (const issue of validateUsageFields(fields)) {
+      ctx.addIssue({ code: "custom", message: issue.message, path: ["fields", issue.field] });
+    }
     const issues = [
-      ...validateApplianceNumericFields(fields),
+      ...validateOperatingAssumptionInputs(fields),
       ...validateUsageHistoryField(fields["usageHistory"]),
     ];
     for (const message of issues) {

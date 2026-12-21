@@ -197,7 +197,6 @@ export function usagePatternFromFields(fields: Record<string, string>): UsagePat
   return { frequency, timesPerPeriod, hoursPerUse };
 }
 
-<<<<<<< HEAD
 export function usageScheduleFromFields(fields: Record<string, string>): UsageSchedule | null {
   const frequency = fields["usageFrequency"];
   if (!isUsageFrequency(frequency)) return null;
@@ -325,15 +324,12 @@ export function validateUsageFields(
   return issues;
 }
 
-export function usageFieldsFor(watts: number, pattern: UsagePattern): Record<string, string> {
-=======
 export function usageFieldsFor(
   watts: number,
   pattern: UsagePattern,
   assumption?: OperatingAssumption | null,
 ): Record<string, string> {
   const operatingWatts = assumption?.averageWatts ?? watts;
->>>>>>> elder-cape
   const kwh = monthlyEnergyKwh(
     operatingWatts,
     pattern.frequency,
@@ -365,7 +361,9 @@ function assumptionFields(assumption: OperatingAssumption | null) {
 export function usageScheduleFieldsFor(
   watts: number | null,
   schedule: UsageSchedule,
+  assumption?: OperatingAssumption | null,
 ): Record<string, string> {
+  const operatingWatts = assumption?.averageWatts ?? watts;
   const monthlyCount = usesPerMonth(schedule.frequency, schedule.timesPerPeriod);
   const periodWord =
     schedule.frequency === "daily" ? "day" : schedule.frequency === "weekly" ? "week" : "month";
@@ -377,6 +375,7 @@ export function usageScheduleFieldsFor(
       : schedule.timesPerPeriod === 1
         ? "use"
         : "uses";
+  const powerSuffix = assumption ? ` using ${assumption.note}` : "";
 
   if (schedule.mode === "cycle") {
     const base: Record<string, string> = {
@@ -404,8 +403,13 @@ export function usageScheduleFieldsFor(
 
     if (schedule.hoursPerUse !== null && schedule.hoursPerUse > 0) {
       const kwh =
-        watts !== null && watts > 0
-          ? monthlyEnergyKwh(watts, schedule.frequency, schedule.timesPerPeriod, schedule.hoursPerUse)
+        operatingWatts !== null && operatingWatts > 0
+          ? monthlyEnergyKwh(
+              operatingWatts,
+              schedule.frequency,
+              schedule.timesPerPeriod,
+              schedule.hoursPerUse,
+            )
           : 0;
       const durationLabel =
         schedule.durationUnit === "hours"
@@ -417,9 +421,9 @@ export function usageScheduleFieldsFor(
         usageDurationUnit: schedule.durationUnit,
         usage: kwh > 0 ? kwh.toFixed(2) : "",
         usageBasis:
-          watts !== null && watts > 0
-            ? `Estimated from ${schedule.timesPerPeriod} ${countWord} per ${periodWord} (${monthlyCount.toFixed(1)}/month) at ${durationLabel} each; not measured`
-            : "Cycle schedule saved; add rated power to estimate monthly kWh",
+          operatingWatts !== null && operatingWatts > 0
+            ? `Estimated from ${schedule.timesPerPeriod} ${countWord} per ${periodWord} (${monthlyCount.toFixed(1)}/month) at ${durationLabel} each${powerSuffix}; not measured`
+            : "Cycle schedule saved; add rated power or operating assumptions to estimate monthly kWh",
       };
     }
 
@@ -432,8 +436,13 @@ export function usageScheduleFieldsFor(
 
   const normalizedHours = schedule.hoursPerUse ?? 0;
   const kwh =
-    watts !== null && watts > 0 && normalizedHours > 0
-      ? monthlyEnergyKwh(watts, schedule.frequency, schedule.timesPerPeriod, normalizedHours)
+    operatingWatts !== null && operatingWatts > 0 && normalizedHours > 0
+      ? monthlyEnergyKwh(
+          operatingWatts,
+          schedule.frequency,
+          schedule.timesPerPeriod,
+          normalizedHours,
+        )
       : 0;
   const durationLabel =
     schedule.durationUnit === "hours"
@@ -448,26 +457,21 @@ export function usageScheduleFieldsFor(
     usageEnergyPerCycleKwh: "",
     usage: kwh > 0 ? kwh.toFixed(2) : "",
     usageBasis:
-      watts !== null && watts > 0
-        ? `Estimated from ${schedule.timesPerPeriod} ${countWord} per ${schedule.frequency} at ${durationLabel} each; not measured`
-        : "Usage pattern saved; add rated power to estimate monthly kWh",
+      operatingWatts !== null && operatingWatts > 0
+        ? `Estimated from ${schedule.timesPerPeriod} ${countWord} per ${schedule.frequency} at ${durationLabel} each${powerSuffix}; not measured`
+        : "Usage pattern saved; add rated power or operating assumptions to estimate monthly kWh",
   };
 }
 
 /**
-<<<<<<< HEAD
  * The one monthly kWh value the consumer views use. A stored usage schedule
- * wins over a cached total, and cycle schedules without duration or
+ * wins over a cached total (using operating power assumptions for runtime and
+ * cycle-duration schedules), and cycle schedules without duration or
  * kWh-per-cycle data never fabricate an estimate.
-=======
- * The one monthly kWh value the consumer views use. A stored usage pattern wins,
- * then a stored monthly value, and anything else is treated as not set.
->>>>>>> elder-cape
  */
 export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | null {
   if (entry.kind !== "appliance") return null;
 
-<<<<<<< HEAD
   const schedule = usageScheduleFromFields(entry.fields);
   if (schedule) {
     if (schedule.mode === "cycle" && schedule.energyPerCycleKwh !== null) {
@@ -481,14 +485,18 @@ export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | nu
         kwh,
         basis: usageScheduleFieldsFor(null, schedule)["usageBasis"] ?? "",
         source: "usage-pattern",
+        ratedWatts: ratedWatts(entry),
+        averageWatts: null,
+        dutyCyclePercent: null,
+        assumptionSource: null,
       };
     }
 
     if (schedule.hoursPerUse !== null && schedule.hoursPerUse > 0) {
-      const watts = ratedWatts(entry);
-      if (watts === null) return null;
+      const assumption = operatingAssumption(entry);
+      if (assumption === null) return null;
       const kwh = monthlyEnergyKwh(
-        watts,
+        assumption.averageWatts,
         schedule.frequency,
         schedule.timesPerPeriod,
         schedule.hoursPerUse,
@@ -496,31 +504,13 @@ export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | nu
       if (kwh <= 0) return null;
       return {
         kwh,
-        basis: usageScheduleFieldsFor(watts, schedule)["usageBasis"] ?? "",
+        basis: usageScheduleFieldsFor(assumption.averageWatts, schedule, assumption)["usageBasis"] ?? "",
         source: "usage-pattern",
+        ...assumptionFields(assumption),
       };
     }
 
     return null;
-=======
-  const pattern = usagePatternFromFields(entry.fields);
-  if (pattern) {
-    const assumption = operatingAssumption(entry);
-    if (assumption === null) return null;
-    const kwh = monthlyEnergyKwh(
-      assumption.averageWatts,
-      pattern.frequency,
-      pattern.timesPerPeriod,
-      pattern.hoursPerUse,
-    );
-    if (kwh <= 0) return null;
-    return {
-      kwh,
-      basis: usageFieldsFor(assumption.averageWatts, pattern, assumption)["usageBasis"] ?? "",
-      source: "usage-pattern",
-      ...assumptionFields(assumption),
-    };
->>>>>>> elder-cape
   }
 
   const stored = positiveNumber(entry.fields["usage"]);

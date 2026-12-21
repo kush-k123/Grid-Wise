@@ -1,5 +1,6 @@
 import type { WorkspaceEntry } from "./workspace";
 import { normalizeApplianceFields } from "./workspace";
+import { resolveRatedPowerFields } from "./appliance-rated-power";
 import {
   operatingAssumption,
   parseAveragePowerW,
@@ -9,8 +10,8 @@ import {
 import {
   applianceMonthlyKwh,
   isUsageFrequency,
-  usageFieldsFor,
-  usagePatternFromFields,
+  usageScheduleFieldsFor,
+  usageScheduleFromFields,
   type ApplianceEnergy,
   type UsageFrequency,
 } from "./appliance-usage-estimate";
@@ -197,18 +198,20 @@ export function snapshotForEntry(
   };
   const energy = applianceMonthlyKwh(asEntry);
   const assumption = operatingAssumption(asEntry);
-  const pattern = usagePatternFromFields(entry.fields);
+  const schedule = usageScheduleFromFields(entry.fields);
+  const usesCycleEnergy =
+    schedule?.mode === "cycle" && schedule.energyPerCycleKwh !== null;
   return {
     recordedAt,
     kwh: energy?.kwh ?? null,
     ratedWatts: assumption?.ratedWatts ?? null,
-    averageWatts: assumption?.averageWatts ?? null,
-    dutyCyclePercent: assumption?.dutyCyclePercent ?? null,
-    frequency: pattern?.frequency ?? null,
-    timesPerPeriod: pattern?.timesPerPeriod ?? null,
-    hoursPerUse: pattern?.hoursPerUse ?? null,
+    averageWatts: usesCycleEnergy ? null : (assumption?.averageWatts ?? null),
+    dutyCyclePercent: usesCycleEnergy ? null : (assumption?.dutyCyclePercent ?? null),
+    frequency: schedule?.frequency ?? null,
+    timesPerPeriod: schedule?.timesPerPeriod ?? null,
+    hoursPerUse: schedule?.hoursPerUse ?? null,
     source: energy?.source ?? null,
-    assumptionSource: assumption?.source ?? null,
+    assumptionSource: usesCycleEnergy ? null : (assumption?.source ?? null),
   };
 }
 
@@ -223,10 +226,17 @@ export function recordApplianceUsageChange(
 ): WorkspaceEntry {
   if (saved.kind !== "appliance") return saved;
   const fields = { ...saved.fields };
-  const pattern = usagePatternFromFields(fields);
+  const schedule = usageScheduleFromFields(fields);
   const assumption = operatingAssumption({ name: saved.name, fields });
-  if (pattern && assumption) {
-    Object.assign(fields, usageFieldsFor(assumption.averageWatts, pattern, assumption));
+  if (schedule) {
+    if (schedule.mode === "cycle" && schedule.energyPerCycleKwh !== null) {
+      Object.assign(fields, usageScheduleFieldsFor(null, schedule));
+    } else {
+      Object.assign(
+        fields,
+        usageScheduleFieldsFor(assumption?.averageWatts ?? null, schedule, assumption),
+      );
+    }
   }
 
   const currentEntry: WorkspaceEntry = { ...saved, fields };
@@ -273,7 +283,7 @@ export function recordApplianceUsageChange(
 export function normalizeStoredApplianceFields(
   fields: Record<string, string>,
 ): Record<string, string> {
-  const next = normalizeApplianceFields(fields);
+  const next = resolveRatedPowerFields(normalizeApplianceFields(fields));
   for (const [key, parser] of [
     ["averagePowerW", parseAveragePowerW],
     ["dutyCyclePercent", parseDutyCyclePercent],

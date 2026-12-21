@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-<<<<<<< HEAD
 import {
   createSavingsSuggestions,
   formatDurationReadable,
@@ -17,29 +16,32 @@ import {
   usesPerMonth,
   validateUsageFields,
 } from "@/data/appliance-usage-estimate";
-import { ratedWatts } from "@/data/appliance-usage";
+import {
+  operatingAssumption,
+  validateOperatingAssumptionInputs,
+} from "@/data/appliance-assumptions";
+import {
+  compareApplianceUsage,
+  MAX_USAGE_HISTORY_CHARS,
+  validateUsageHistoryField,
+} from "@/data/appliance-usage-history";
 import {
   applianceRatedPowerSource,
   resolveRatedPowerFields,
   validateRatedPowerFields,
 } from "@/data/appliance-rated-power";
 import { applianceRoom, MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
-=======
-import { createSavingsSuggestions } from "@/data/savings-suggestions";
-import { operatingAssumption, validateApplianceNumericFields } from "@/data/appliance-assumptions";
-import { validateUsageHistoryField } from "@/data/appliance-usage-history";
-import { MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
->>>>>>> elder-cape
 
 const quotaIdentitySchema = z.object({
   timeZone: z.string().trim().min(1).max(100),
 });
 
-<<<<<<< HEAD
 const ALLOWED_APPLIANCE_FIELD_KEYS = [
   "category",
   "power",
   "ratedPowerSource",
+  "averagePowerW",
+  "dutyCyclePercent",
   "usage",
   "usageBasis",
   "usageMode",
@@ -48,19 +50,21 @@ const ALLOWED_APPLIANCE_FIELD_KEYS = [
   "usageHoursPerUse",
   "usageDurationUnit",
   "usageEnergyPerCycleKwh",
+  "usageHistory",
   "room",
   "customRoom",
 ] as const;
 
 const applianceFieldsSchema = z
-  .record(z.string(), z.string().max(200))
+  .record(z.string(), z.string().max(MAX_USAGE_HISTORY_CHARS))
   .default({})
   .transform((fields) => {
     const allowed: Record<string, string> = {};
     for (const key of ALLOWED_APPLIANCE_FIELD_KEYS) {
       const value = fields[key];
       if (typeof value === "string" && value.trim()) {
-        allowed[key] = sanitizeGoalText(value, 200);
+        allowed[key] =
+          key === "usageHistory" ? value.trim() : sanitizeGoalText(value, 200);
       }
     }
     return allowed;
@@ -71,6 +75,12 @@ const applianceFieldsSchema = z
     }
     for (const issue of validateUsageFields(fields)) {
       ctx.addIssue({ code: "custom", message: issue.message, path: [issue.field] });
+    }
+    for (const message of validateOperatingAssumptionInputs(fields)) {
+      ctx.addIssue({ code: "custom", message });
+    }
+    for (const message of validateUsageHistoryField(fields["usageHistory"])) {
+      ctx.addIssue({ code: "custom", message, path: ["usageHistory"] });
     }
   })
   .transform(resolveRatedPowerFields);
@@ -84,24 +94,6 @@ const applianceSchema = z.object({
     .transform((value) => sanitizeGoalText(value, 120)),
   fields: applianceFieldsSchema,
 });
-=======
-const applianceSchema = z
-  .object({
-    id: z.string().min(1).max(120),
-    kind: z.literal("appliance"),
-    name: z.string().max(120),
-    fields: z.record(z.string().max(80), z.string().max(2000)).default({}),
-  })
-  .superRefine(({ fields }, ctx) => {
-    const issues = [
-      ...validateApplianceNumericFields(fields),
-      ...validateUsageHistoryField(fields["usageHistory"]),
-    ];
-    for (const message of issues) {
-      ctx.addIssue({ code: "custom", message, path: ["fields"] });
-    }
-  });
->>>>>>> elder-cape
 
 const goalHistorySchema = z.object({
   applianceId: z.string().max(120).optional(),
@@ -785,7 +777,6 @@ async function createGoalDraft(
             actionsAreSimilar(suggestion.title, prior.action || prior.title, prior.applianceName)),
       ),
   );
-<<<<<<< HEAD
   const candidatesForModel = unusedEstimates.slice(0, 10).map((suggestion) => ({
     id: suggestion.id,
     applianceId: suggestion.applianceId,
@@ -811,34 +802,10 @@ async function createGoalDraft(
         : null,
     actionKey: suggestion.actionKey,
   }));
-=======
-  const applianceContext = data.appliances.map((appliance) => {
-    const entry = appliance as WorkspaceEntry;
-    const assumption = operatingAssumption(entry);
-    return {
-      id: appliance.id,
-      name: appliance.name,
-      category: appliance.fields["category"] ?? "",
-      ratedPowerW: appliance.fields["power"] ?? "",
-      estimatedAverageW:
-        assumption && assumption.source !== "rated"
-          ? String(Math.round(assumption.averageWatts * 10) / 10)
-          : "",
-      operatingAssumptionBasis:
-        assumption && assumption.source !== "rated" ? assumption.label : "",
-      averagePowerW: appliance.fields["averagePowerW"] ?? "",
-      dutyCyclePercent: appliance.fields["dutyCyclePercent"] ?? "",
-      monthlyUsageKwh: appliance.fields["usage"] ?? "",
-      usageBasis: appliance.fields["usageBasis"] ?? "",
-      usageFrequency: appliance.fields["usageFrequency"] ?? "",
-      usesPerPeriod: appliance.fields["usageTimesPerPeriod"] ?? "",
-      hoursPerUse: appliance.fields["usageHoursPerUse"] ?? "",
-    };
-  });
->>>>>>> elder-cape
 
   const applianceEnergies = data.appliances.map((appliance) => {
     const entry = appliance as WorkspaceEntry;
+    const assumption = operatingAssumption(entry);
     const hasSavedGoal = data.savedGoals.some((goal) =>
       historyMatchesAppliance(goal, appliance.id, appliance.name),
     );
@@ -848,8 +815,10 @@ async function createGoalDraft(
     return {
       appliance,
       energy: applianceMonthlyKwh(entry),
-      watts: ratedWatts(entry),
+      assumption,
+      watts: assumption?.ratedWatts ?? null,
       powerSource: applianceRatedPowerSource(appliance.fields) ?? null,
+      comparison: compareApplianceUsage(entry),
       hasSavedGoal,
       hasRecentSuggestion,
     };
@@ -864,39 +833,71 @@ async function createGoalDraft(
       if (aCovered !== bCovered) return aCovered - bCovered;
       const kwhDiff = (b.energy?.kwh ?? 0) - (a.energy?.kwh ?? 0);
       if (kwhDiff !== 0) return kwhDiff;
-      return (b.watts ?? 0) - (a.watts ?? 0);
+      return (b.assumption?.averageWatts ?? b.watts ?? 0) - (a.assumption?.averageWatts ?? a.watts ?? 0);
     })
-    .map(({ appliance, energy, watts, powerSource, hasSavedGoal, hasRecentSuggestion }) => {
-      const schedule = usageScheduleFromFields(appliance.fields);
-      const monthlyUses = schedule ? usesPerMonth(schedule.frequency, schedule.timesPerPeriod) : null;
-      const room = sanitizeGoalText(applianceRoom(appliance.fields), 40);
-      return {
-        id: appliance.id,
-        name: appliance.name,
-        category: appliance.fields["category"] ?? "",
-        ...(room ? { room } : {}),
-        ratedPowerW: watts,
-        ratedPowerSource: watts !== null ? powerSource : null,
-        monthlyKwh: energy ? Number(energy.kwh.toFixed(2)) : null,
-        dataSource: energy ? energy.source : "missing",
-        sharePct:
-          energy && totalTrackedKwh > 0
-            ? Number(((energy.kwh / totalTrackedKwh) * 100).toFixed(1))
-            : null,
-        usageMode: schedule?.mode ?? null,
-        usageFrequency: schedule?.frequency ?? null,
-        usesPerMonth: monthlyUses ? Number(monthlyUses.toFixed(1)) : null,
-        durationPerUse:
-          schedule?.hoursPerUse !== null && schedule?.hoursPerUse !== undefined
-            ? formatDurationReadable(schedule.hoursPerUse)
-            : null,
-        ...(schedule?.energyPerCycleKwh !== null && schedule?.energyPerCycleKwh !== undefined
-          ? { energyPerCycleKwh: schedule.energyPerCycleKwh }
-          : {}),
+    .map(
+      ({
+        appliance,
+        energy,
+        assumption,
+        watts,
+        powerSource,
+        comparison,
         hasSavedGoal,
         hasRecentSuggestion,
-      };
-    });
+      }) => {
+        const schedule = usageScheduleFromFields(appliance.fields);
+        const monthlyUses = schedule ? usesPerMonth(schedule.frequency, schedule.timesPerPeriod) : null;
+        const room = sanitizeGoalText(applianceRoom(appliance.fields), 40);
+        return {
+          id: appliance.id,
+          name: appliance.name,
+          category: appliance.fields["category"] ?? "",
+          ...(room ? { room } : {}),
+          ratedPowerW: watts,
+          ratedPowerSource: watts !== null ? powerSource : null,
+          ...(assumption
+            ? {
+                estimatedAverageW: Math.round(assumption.averageWatts * 10) / 10,
+                operatingAssumptionSource: assumption.source,
+                operatingAssumptionBasis: assumption.label,
+              }
+            : {}),
+          ...(appliance.fields["averagePowerW"]
+            ? { averagePowerW: appliance.fields["averagePowerW"] }
+            : {}),
+          ...(appliance.fields["dutyCyclePercent"]
+            ? { dutyCyclePercent: appliance.fields["dutyCyclePercent"] }
+            : {}),
+          monthlyKwh: energy ? Number(energy.kwh.toFixed(2)) : null,
+          dataSource: energy ? energy.source : "missing",
+          ...(comparison.previousKwh !== null
+            ? {
+                previousMonthlyKwh: Number(comparison.previousKwh.toFixed(2)),
+                ...(comparison.deltaPercent !== null
+                  ? { monthlyKwhDeltaPercent: Number(comparison.deltaPercent.toFixed(1)) }
+                  : {}),
+              }
+            : {}),
+          sharePct:
+            energy && totalTrackedKwh > 0
+              ? Number(((energy.kwh / totalTrackedKwh) * 100).toFixed(1))
+              : null,
+          usageMode: schedule?.mode ?? null,
+          usageFrequency: schedule?.frequency ?? null,
+          usesPerMonth: monthlyUses ? Number(monthlyUses.toFixed(1)) : null,
+          durationPerUse:
+            schedule?.hoursPerUse !== null && schedule?.hoursPerUse !== undefined
+              ? formatDurationReadable(schedule.hoursPerUse)
+              : null,
+          ...(schedule?.energyPerCycleKwh !== null && schedule?.energyPerCycleKwh !== undefined
+            ? { energyPerCycleKwh: schedule.energyPerCycleKwh }
+            : {}),
+          hasSavedGoal,
+          hasRecentSuggestion,
+        };
+      },
+    );
 
   const content = await generateGoalText({
     householdSummary: {
@@ -1156,17 +1157,20 @@ function buildMissingEstimateBasis(
   if (estimateState === "unprioritized") {
     return "No new quantified savings estimate for this suggestion—a quantified option for this appliance exists but is not among the current top priorities; review it in Savings opportunities.";
   }
-  const watts = ratedWatts(appliance);
+  const assumption = operatingAssumption(appliance);
+  const watts = assumption?.ratedWatts ?? null;
   const powerSource = applianceRatedPowerSource(appliance.fields);
   const energy = applianceMonthlyKwh(appliance);
   const schedule = usageScheduleFromFields(appliance.fields);
 
   const wattsDesc =
-    watts !== null
-      ? powerSource === "category-estimate"
-        ? `rated power (${watts} W category estimate)`
-        : `rated power (${watts} W)`
-      : null;
+    assumption?.source === "user-average-power"
+      ? `average operating power (${Math.round(assumption.averageWatts * 10) / 10} W)`
+      : watts !== null
+        ? powerSource === "category-estimate"
+          ? `rated power (${watts} W category estimate)`
+          : `rated power (${watts} W)`
+        : null;
 
   if (
     wattsDesc &&

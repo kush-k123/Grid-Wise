@@ -1,7 +1,11 @@
-import { categoryRatedPower } from "./appliance-rated-power";
+import {
+  categoryRatedPower,
+  MAX_RATED_POWER_W,
+  parseRatedPowerWatts,
+} from "./appliance-rated-power";
 import type { WorkspaceEntry } from "./workspace";
 
-export const MAX_RATED_POWER_W = 30_000;
+export { MAX_RATED_POWER_W };
 export const MAX_AVERAGE_POWER_W = 30_000;
 export const MAX_DUTY_CYCLE_PERCENT = 100;
 export const MAX_MONTHLY_KWH = 1_000_000;
@@ -43,8 +47,8 @@ export function parseDutyCyclePercent(value: unknown): number | null {
 }
 
 export function ratedPowerWatts(fields: Record<string, string>): number | null {
-  const value = Number(fields["power"]);
-  if (Number.isFinite(value) && value > 0 && value <= MAX_RATED_POWER_W) return value;
+  const value = parseRatedPowerWatts(fields["power"]);
+  if (value !== null) return value;
   if (fields["ratedPowerSource"] === "user-cleared") return null;
   return categoryRatedPower(fields["category"]);
 }
