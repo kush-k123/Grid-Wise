@@ -165,6 +165,14 @@
   align-items: center;
   font-size: 13px;
 }
+.site-nav-centered {
+  position: relative;
+}
+.site-nav-centered .site-nav-links {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
 .site-nav-links a {
   color: var(--hero-muted);
   transition: color 0.2s;
@@ -190,6 +198,7 @@
   color: var(--hero-foreground);
 }
 .landing {
+  min-height: 100vh;
   background: var(--hero);
   color: var(--hero-foreground);
 }
@@ -442,17 +451,6 @@
 }
 .mini-chart i:nth-child(3n) {
   background: var(--primary);
-}
-.site-footer {
-  border-top: 1px solid var(--hero-line);
-  max-width: 1240px;
-  margin: auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 28px 0;
-  color: var(--hero-muted);
-  font-size: 10px;
 }
 .app-shell {
   min-height: 100vh;
@@ -1098,8 +1096,7 @@
   }
 }
 @media (max-width: 1100px) {
-  .audience-section,
-  .site-footer {
+  .audience-section {
     margin-left: 40px;
     margin-right: 40px;
   }
@@ -1242,9 +1239,6 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .site-footer {
-    margin: 0 30px;
-  }
   .topbar-breadcrumb {
     display: none;
   }
@@ -1323,14 +1317,6 @@
   }
   .section-heading h2 {
     font-size: 25px;
-  }
-  .site-footer {
-    margin: 0 24px;
-    flex-wrap: wrap;
-    gap: 20px;
-  }
-  .site-footer .brand {
-    font-size: 18px;
   }
   .page-content {
     padding: 22px 15px;

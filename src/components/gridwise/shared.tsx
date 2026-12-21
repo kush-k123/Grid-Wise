@@ -50,10 +50,10 @@ export function Brand() {
     </Link>
   );
 }
-export function SiteHeader() {
+export function SiteHeader({ showHomeEnergy = true }: { showHomeEnergy?: boolean } = {}) {
   return (
     <header className="site-header">
-      <nav className="site-nav">
+      <nav className={`site-nav${showHomeEnergy ? "" : " site-nav-centered"}`}>
         <Brand />
         <div className="site-nav-links">
           <Link to="/" activeOptions={{ exact: true }}>
@@ -63,25 +63,8 @@ export function SiteHeader() {
           <Link to="/engineer">Grid Simulator</Link>
           <Link to="/judges">For Judges</Link>
         </div>
-        <Button asChild variant="heroOutline" className="nav-cta">
-          <Link to="/consumer/home-energy">
-            Home Energy <ArrowRight />
-          </Link>
-        </Button>
       </nav>
     </header>
-  );
-}
-export function Footer() {
-  return (
-    <footer className="site-footer">
-      <Brand />
-      <span>© 2026 GridWise. A brighter energy future.</span>
-      <span className="flex items-center gap-2">
-        <span className="status-dot" />
-        Frontend prototype · Fictional data
-      </span>
-    </footer>
   );
 }
 const consumerNav = [

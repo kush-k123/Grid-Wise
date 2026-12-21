@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, House, Network } from "lucide-react";
 import { motion } from "framer-motion";
-import { Footer, SiteHeader } from "./shared";
+import { SiteHeader } from "./shared";
 export function Landing() {
   return (
     <main className="landing">
-      <SiteHeader />
+      <SiteHeader showHomeEnergy={false} />
       <section className="hero-section">
         <motion.div
           className="hero-content"
@@ -74,7 +74,6 @@ export function Landing() {
           <span>LOAD, OUTAGES & RENEWABLES</span>
         </div>
       </section>
-      <Footer />
     </main>
   );
 }
