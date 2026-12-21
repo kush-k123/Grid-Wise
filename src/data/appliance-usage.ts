@@ -1,10 +1,15 @@
 import type { WorkspaceEntry } from "./workspace";
+<<<<<<< HEAD
 import { categoryRatedPower, parseRatedPowerWatts } from "./appliance-rated-power";
+=======
+import { operatingAssumption, ratedPowerWatts } from "./appliance-assumptions";
+>>>>>>> elder-cape
 
 export type ApplianceTimer = {
   applianceId: string;
   name: string;
   watts: number;
+  powerBasis?: string;
   startedAt: number;
   runningSince: number | null;
   elapsedMs: number;
@@ -14,6 +19,7 @@ export type ApplianceUsage = {
   applianceId: string;
   name: string;
   watts: number;
+  powerBasis?: string;
   durationMs: number;
   recordedAt: number;
   source: "timer" | "manual";
@@ -35,10 +41,7 @@ export type UsageAction =
 
 export function ratedWatts(appliance: WorkspaceEntry): number | null {
   if (appliance.kind !== "appliance") return null;
-  const value = parseRatedPowerWatts(appliance.fields["power"]);
-  if (value !== null) return value;
-  if (appliance.fields["ratedPowerSource"] === "user-cleared") return null;
-  return categoryRatedPower(appliance.fields["category"]);
+  return ratedPowerWatts(appliance.fields);
 }
 export function elapsedMs(timer: ApplianceTimer, now: number): number {
   return (
@@ -59,7 +62,8 @@ export function usageReducer(state: UsageState, action: UsageAction): UsageState
   if (action.type === "delete")
     return { ...state, history: state.history.filter((record) => record.id !== action.id) };
   if (action.type === "start") {
-    const watts = ratedWatts(action.appliance);
+    const assumption = operatingAssumption(action.appliance);
+    const watts = assumption?.averageWatts ?? null;
     if (watts === null || state.timers.some((timer) => timer.applianceId === action.appliance.id))
       return state;
     return {
@@ -70,6 +74,7 @@ export function usageReducer(state: UsageState, action: UsageAction): UsageState
           applianceId: action.appliance.id,
           name: action.appliance.name,
           watts,
+          ...(assumption?.note ? { powerBasis: assumption.note } : {}),
           startedAt: action.now,
           runningSince: action.now,
           elapsedMs: 0,
@@ -78,7 +83,8 @@ export function usageReducer(state: UsageState, action: UsageAction): UsageState
     };
   }
   if (action.type === "manual") {
-    const watts = ratedWatts(action.appliance);
+    const assumption = operatingAssumption(action.appliance);
+    const watts = assumption?.averageWatts ?? null;
     if (
       watts === null ||
       !Number.isFinite(action.durationMs) ||
@@ -95,6 +101,7 @@ export function usageReducer(state: UsageState, action: UsageAction): UsageState
           applianceId: action.appliance.id,
           name: action.appliance.name,
           watts,
+          ...(assumption?.note ? { powerBasis: assumption.note } : {}),
           durationMs: action.durationMs,
           recordedAt: action.recordedAt,
           source: "manual",
@@ -117,6 +124,7 @@ export function usageReducer(state: UsageState, action: UsageAction): UsageState
                 applianceId: timer.applianceId,
                 name: timer.name,
                 watts: timer.watts,
+                ...(timer.powerBasis ? { powerBasis: timer.powerBasis } : {}),
                 durationMs,
                 recordedAt: action.now,
                 source: "timer",

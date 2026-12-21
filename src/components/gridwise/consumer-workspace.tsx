@@ -32,14 +32,20 @@ import { useWorkspace } from "./workspace-store";
 import { EntryDialog } from "./entry-dialog";
 import { EmptyState, EntriesList, EntryActions } from "./user-entries";
 import { applianceRoom, MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
-import { ApplianceUsageHistory } from "./appliance-usage";
+import { ApplianceEstimateHistory, ApplianceUsageHistory } from "./appliance-usage";
 import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
 import { ratedWatts } from "@/data/appliance-usage";
+<<<<<<< HEAD
 import {
   applianceRatedPowerSource,
   isEstimatedRatedPower,
   ratedPowerSourceLabel,
 } from "@/data/appliance-rated-power";
+=======
+import { operatingAssumption } from "@/data/appliance-assumptions";
+import { compareApplianceUsage } from "@/data/appliance-usage-history";
+import { applianceRatedPowerSource, ratedPowerSourceLabel } from "@/data/appliance-rated-power";
+>>>>>>> elder-cape
 import {
   applianceMonthlyKwh,
   applianceNeedsUsage,
@@ -115,6 +121,36 @@ function formatSavingsCost(value: number): string {
 
 function formatSavingsKwh(value: number): string {
   return value > 0 && value < 0.01 ? "<0.01" : formatKwh(value);
+}
+
+function usageComparisonLabel(entry: WorkspaceEntry): string | null {
+  const comparison = compareApplianceUsage(entry);
+  if (comparison.previousKwh === null || comparison.deltaPercent === null) return null;
+  if (Math.abs(comparison.deltaPercent) < 0.5) return "Same as previous saved estimate";
+  return `${comparison.deltaPercent > 0 ? "+" : ""}${comparison.deltaPercent.toFixed(0)}% vs previous saved estimate`;
+}
+
+const savingsFieldKeys = [
+  "category",
+  "power",
+  "ratedPowerSource",
+  "usage",
+  "usageBasis",
+  "usageFrequency",
+  "usageTimesPerPeriod",
+  "usageHoursPerUse",
+  "averagePowerW",
+  "dutyCyclePercent",
+  "usageHistory",
+] as const;
+
+function compactSavingsAppliance(entry: WorkspaceEntry): WorkspaceEntry & { kind: "appliance" } {
+  const fields: Record<string, string> = {};
+  for (const key of savingsFieldKeys) {
+    const value = entry.fields[key];
+    if (value !== undefined && value !== "") fields[key] = value;
+  }
+  return { id: entry.id, kind: "appliance", name: entry.name, fields };
 }
 
 export function ConsumerOverview() {
@@ -573,6 +609,8 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                   {filtered.map((a) => {
                     const watts = ratedWatts(a);
                     const energy = applianceMonthlyKwh(a);
+                    const assumption = operatingAssumption(a);
+                    const comparisonLabel = usageComparisonLabel(a);
                     return (
                       <tr key={a.id}>
                         <td>
@@ -600,6 +638,19 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                               <small className="block text-muted-foreground mt-1">
                                 {energySourceLabel(energy.source)}
                               </small>
+                              {assumption &&
+                                (assumption.source !== "rated" ||
+                                  assumption.averageWatts !== assumption.ratedWatts) && (
+                                  <small className="block text-muted-foreground mt-1">
+                                    {Math.round(assumption.averageWatts * 10) / 10} W est. avg ·{" "}
+                                    {assumption.label}
+                                  </small>
+                                )}
+                              {comparisonLabel && (
+                                <small className="block text-muted-foreground mt-1">
+                                  {comparisonLabel}
+                                </small>
+                              )}
                             </>
                           ) : (
                             <span className="text-muted-foreground">Not set</span>
@@ -785,6 +836,9 @@ export function BreakdownPage() {
                           </div>
                           <p className="mt-1 text-[10px] text-muted-foreground">
                             {energySourceLabel(row.energy.source)}
+                            {usageComparisonLabel(row.appliance)
+                              ? ` · ${usageComparisonLabel(row.appliance)}`
+                              : ""}
                           </p>
                         </div>
                       );
@@ -880,19 +934,33 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   const savedIds = new Set(
     goals.map((goal) => goal.fields["suggestionId"]).filter((id): id is string => Boolean(id)),
   );
+<<<<<<< HEAD
   const rate = electricityRateDetails(state.entries);
   const requestPayload = useMemo(
     () => eligibleAppliances.map(sanitizeSavingsAppliancePayload),
+=======
+  const rate = costPerKwhFromRecords(state.entries);
+  const savingsAppliances = useMemo(
+    () => eligibleAppliances.map(compactSavingsAppliance),
+>>>>>>> elder-cape
     [eligibleAppliances],
   );
   const requestKey = useMemo(
     () =>
       JSON.stringify({
+<<<<<<< HEAD
         appliances: requestPayload,
+=======
+        appliances: savingsAppliances,
+>>>>>>> elder-cape
         rate: rate.rate,
         rateSource: rate.sourceKind,
       }),
+<<<<<<< HEAD
     [requestPayload, rate.rate, rate.sourceKind],
+=======
+    [savingsAppliances, rate.rate],
+>>>>>>> elder-cape
   );
   const [retryCount, setRetryCount] = useState(0);
   const [suggestionResult, setSuggestionResult] = useState<{
@@ -902,18 +970,22 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   } | null>(null);
   useEffect(() => {
     let active = true;
-    if (eligibleAppliances.length === 0) {
+    if (savingsAppliances.length === 0) {
       setSuggestionResult({ requestKey, status: "ready", suggestions: [] });
       return () => {
         active = false;
       };
     }
     void getSavingsSuggestions({
+<<<<<<< HEAD
       data: {
         appliances: requestPayload,
         electricityRate: rate.rate,
         rateSource: rate.sourceKind,
       },
+=======
+      data: { appliances: savingsAppliances, electricityRate: rate.rate },
+>>>>>>> elder-cape
     })
       .then((result) => {
         if (active) {
@@ -936,7 +1008,11 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
     return () => {
       active = false;
     };
+<<<<<<< HEAD
   }, [eligibleAppliances.length, requestPayload, requestKey, rate.rate, rate.sourceKind, retryCount]);
+=======
+  }, [savingsAppliances, requestKey, rate.rate, retryCount]);
+>>>>>>> elder-cape
   const currentResult = suggestionResult?.requestKey === requestKey ? suggestionResult : null;
   const suggestions = currentResult?.suggestions ?? [];
   const total = totalMonthlyKwh(appliances);
@@ -1398,6 +1474,7 @@ export function HistoryPage() {
           description="Keep a record of your electricity consumption and bills."
         />
         <ApplianceUsageHistory />
+        <ApplianceEstimateHistory />
         {usage.length > 0 && (
           <section className="panel mb-7">
             <PanelTitle title="Recorded consumption" description="Values entered by you · kWh" />

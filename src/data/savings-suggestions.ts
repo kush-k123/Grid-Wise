@@ -1,6 +1,11 @@
 import type { WorkspaceEntry } from "./workspace";
+<<<<<<< HEAD
 import { ratedWatts } from "./appliance-usage";
 import { applianceRatedPowerSource } from "./appliance-rated-power";
+=======
+import { operatingAssumption } from "./appliance-assumptions";
+import { compareApplianceUsage } from "./appliance-usage-history";
+>>>>>>> elder-cape
 import {
   applianceMonthlyKwh,
   formatKwh,
@@ -718,6 +723,7 @@ export function createSavingsSuggestions(
       return [];
     }
 
+<<<<<<< HEAD
     const schedule = usageScheduleFromFields(appliance.fields);
     const monthlyUses = schedule ? usesPerMonth(schedule.frequency, schedule.timesPerPeriod) : 0;
     const watts = ratedWatts(appliance);
@@ -732,6 +738,27 @@ export function createSavingsSuggestions(
       watts,
       powerIsEstimated: applianceRatedPowerSource(appliance.fields) === "category-estimate",
     });
+=======
+    const pattern = usagePatternFromFields(appliance.fields);
+    const monthlyUses = pattern ? usesPerMonth(pattern.frequency, pattern.timesPerPeriod) : 0;
+    const isCycleAppliance = /dishwasher|washing machine|clothes washer|washer|dryer/i.test(
+      `${appliance.fields["category"] ?? ""} ${appliance.name}`,
+    );
+    const powerAssumption = operatingAssumption(appliance);
+    const comparison = compareApplianceUsage(appliance);
+    const powerContext =
+      powerAssumption && energy.source === "usage-pattern"
+        ? ` Operating power: ${powerAssumption.note}.`
+        : "";
+    const historyContext =
+      comparison.previousKwh !== null && comparison.currentKwh !== null
+        ? ` Saved history: previous estimate ${comparison.previousKwh.toFixed(2)} kWh/mo${
+            comparison.deltaPercent === null
+              ? ""
+              : `; current is ${comparison.deltaPercent > 0 ? "+" : ""}${comparison.deltaPercent.toFixed(0)}%`
+          }.`
+        : "";
+>>>>>>> elder-cape
 
     if (!plan || !Number.isFinite(plan.monthlyKwhSaved) || plan.monthlyKwhSaved <= 0) return [];
 
@@ -746,6 +773,7 @@ export function createSavingsSuggestions(
       return [];
     }
 
+<<<<<<< HEAD
     const sharePercent = totalTrackedKwh > 0 ? (energy.kwh / totalTrackedKwh) * 100 : 0;
     const impact = classifyImpact(plan.monthlyKwhSaved, annualCostSaved, sharePercent);
     const confidence: SavingsSuggestion["confidence"] =
@@ -756,6 +784,11 @@ export function createSavingsSuggestions(
       plan.effort,
       confidence,
     );
+=======
+    if (!Number.isFinite(monthlyKwhSaved) || monthlyKwhSaved <= 0) return [];
+    assumption = `${assumption}${powerContext}${historyContext}`.slice(0, 500);
+    const monthlyCostSaved = monthlyKwhSaved * electricityRate;
+>>>>>>> elder-cape
 
     const suggestion: SavingsSuggestion = {
       id: `${appliance.id}:estimated-reduction`,

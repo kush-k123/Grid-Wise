@@ -11,8 +11,11 @@ import {
 import { usageReducer, type UsageAction, type UsageState } from "@/data/appliance-usage";
 import { resolveRatedPowerFields } from "@/data/appliance-rated-power";
 import {
+  normalizeStoredApplianceFields,
+  recordApplianceUsageChange,
+} from "@/data/appliance-usage-history";
+import {
   createWorkspaceState,
-  normalizeApplianceFields,
   workspaceReducer,
   type WorkspaceAction,
   type WorkspaceEntry,
@@ -36,24 +39,17 @@ function readLocalAppliances(): WorkspaceEntry[] {
     const raw = window.localStorage.getItem(APPLIANCES_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (entry): entry is WorkspaceEntry =>
-          Boolean(entry) &&
-          typeof entry === "object" &&
-          entry.kind === "appliance" &&
-          typeof entry.id === "string" &&
-          typeof entry.name === "string" &&
-          Boolean(entry.fields) &&
-          typeof entry.fields === "object" &&
-          !Array.isArray(entry.fields),
-      )
-      .map((entry) => ({
-        ...entry,
-        fields: resolveRatedPowerFields(
-          normalizeApplianceFields(stringApplianceFields(entry.fields)),
-        ),
-      }));
+    return parsed.filter(
+      (entry): entry is WorkspaceEntry =>
+        Boolean(entry) &&
+        typeof entry === "object" &&
+        entry.kind === "appliance" &&
+        typeof entry.id === "string" &&
+        typeof entry.name === "string" &&
+        Boolean(entry.fields) &&
+        typeof entry.fields === "object" &&
+        !Array.isArray(entry.fields),
+    ).map((entry) => ({ ...entry, fields: normalizeStoredApplianceFields(entry.fields) }));
   } catch {
     return [];
   }
@@ -186,12 +182,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setApplianceSyncError("");
     try {
       const entries = readLocalAppliances();
-      const saved: WorkspaceEntry = {
+      const previous = entries.find((candidate) => candidate.id === entry.id);
+      const saved = recordApplianceUsageChange(previous, {
         ...entry,
         name: entry.name.trim(),
-        fields: resolveRatedPowerFields(normalizeApplianceFields(entry.fields)),
-      };
-      const updated = entries.some((candidate) => candidate.id === saved.id)
+        fields: normalizeStoredApplianceFields(entry.fields),
+      });
+      const updated = previous
+        ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
+        : [...entries, saved];
         ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
         : [...entries, saved];
 

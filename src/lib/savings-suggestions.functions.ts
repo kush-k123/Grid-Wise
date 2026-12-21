@@ -1,61 +1,26 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createSavingsSuggestions, sanitizeGoalText } from "@/data/savings-suggestions";
-import {
-  resolveRatedPowerFields,
-  validateRatedPowerFields,
-} from "@/data/appliance-rated-power";
-import { validateUsageFields } from "@/data/appliance-usage-estimate";
+import { createSavingsSuggestions } from "@/data/savings-suggestions";
+import { validateApplianceNumericFields } from "@/data/appliance-assumptions";
+import { validateUsageHistoryField } from "@/data/appliance-usage-history";
 import type { WorkspaceEntry } from "@/data/workspace";
 
-const ALLOWED_APPLIANCE_FIELD_KEYS = [
-  "category",
-  "power",
-  "ratedPowerSource",
-  "usage",
-  "usageBasis",
-  "usageMode",
-  "usageFrequency",
-  "usageTimesPerPeriod",
-  "usageHoursPerUse",
-  "usageDurationUnit",
-  "usageEnergyPerCycleKwh",
-  "room",
-  "customRoom",
-] as const;
-
-const applianceFieldsSchema = z
-  .record(z.string(), z.string().max(200))
-  .default({})
-  .transform((fields) => {
-    const allowed: Record<string, string> = {};
-    for (const key of ALLOWED_APPLIANCE_FIELD_KEYS) {
-      const value = fields[key];
-      if (typeof value === "string" && value.trim()) {
-        allowed[key] = sanitizeGoalText(value, 200);
-      }
-    }
-    return allowed;
+const applianceSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    kind: z.literal("appliance"),
+    name: z.string().max(120),
+    fields: z.record(z.string().max(80), z.string().max(2000)).default({}),
   })
-  .superRefine((fields, ctx) => {
-    for (const issue of validateRatedPowerFields(fields)) {
-      ctx.addIssue({ code: "custom", message: issue.message, path: [issue.field] });
+  .superRefine(({ fields }, ctx) => {
+    const issues = [
+      ...validateApplianceNumericFields(fields),
+      ...validateUsageHistoryField(fields["usageHistory"]),
+    ];
+    for (const message of issues) {
+      ctx.addIssue({ code: "custom", message, path: ["fields"] });
     }
-    for (const issue of validateUsageFields(fields)) {
-      ctx.addIssue({ code: "custom", message: issue.message, path: [issue.field] });
-    }
-  })
-  .transform(resolveRatedPowerFields);
-
-const applianceSchema = z.object({
-  id: z.string().min(1).max(120),
-  kind: z.literal("appliance"),
-  name: z
-    .string()
-    .max(120)
-    .transform((value) => sanitizeGoalText(value, 120)),
-  fields: applianceFieldsSchema,
-});
+  });
 
 const inputSchema = z.object({
   appliances: z.array(applianceSchema).max(100),

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+<<<<<<< HEAD
 import {
   createSavingsSuggestions,
   formatDurationReadable,
@@ -23,11 +24,18 @@ import {
   validateRatedPowerFields,
 } from "@/data/appliance-rated-power";
 import { applianceRoom, MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
+=======
+import { createSavingsSuggestions } from "@/data/savings-suggestions";
+import { operatingAssumption, validateApplianceNumericFields } from "@/data/appliance-assumptions";
+import { validateUsageHistoryField } from "@/data/appliance-usage-history";
+import { MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data/workspace";
+>>>>>>> elder-cape
 
 const quotaIdentitySchema = z.object({
   timeZone: z.string().trim().min(1).max(100),
 });
 
+<<<<<<< HEAD
 const ALLOWED_APPLIANCE_FIELD_KEYS = [
   "category",
   "power",
@@ -76,6 +84,24 @@ const applianceSchema = z.object({
     .transform((value) => sanitizeGoalText(value, 120)),
   fields: applianceFieldsSchema,
 });
+=======
+const applianceSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    kind: z.literal("appliance"),
+    name: z.string().max(120),
+    fields: z.record(z.string().max(80), z.string().max(2000)).default({}),
+  })
+  .superRefine(({ fields }, ctx) => {
+    const issues = [
+      ...validateApplianceNumericFields(fields),
+      ...validateUsageHistoryField(fields["usageHistory"]),
+    ];
+    for (const message of issues) {
+      ctx.addIssue({ code: "custom", message, path: ["fields"] });
+    }
+  });
+>>>>>>> elder-cape
 
 const goalHistorySchema = z.object({
   applianceId: z.string().max(120).optional(),
@@ -759,6 +785,7 @@ async function createGoalDraft(
             actionsAreSimilar(suggestion.title, prior.action || prior.title, prior.applianceName)),
       ),
   );
+<<<<<<< HEAD
   const candidatesForModel = unusedEstimates.slice(0, 10).map((suggestion) => ({
     id: suggestion.id,
     applianceId: suggestion.applianceId,
@@ -784,6 +811,31 @@ async function createGoalDraft(
         : null,
     actionKey: suggestion.actionKey,
   }));
+=======
+  const applianceContext = data.appliances.map((appliance) => {
+    const entry = appliance as WorkspaceEntry;
+    const assumption = operatingAssumption(entry);
+    return {
+      id: appliance.id,
+      name: appliance.name,
+      category: appliance.fields["category"] ?? "",
+      ratedPowerW: appliance.fields["power"] ?? "",
+      estimatedAverageW:
+        assumption && assumption.source !== "rated"
+          ? String(Math.round(assumption.averageWatts * 10) / 10)
+          : "",
+      operatingAssumptionBasis:
+        assumption && assumption.source !== "rated" ? assumption.label : "",
+      averagePowerW: appliance.fields["averagePowerW"] ?? "",
+      dutyCyclePercent: appliance.fields["dutyCyclePercent"] ?? "",
+      monthlyUsageKwh: appliance.fields["usage"] ?? "",
+      usageBasis: appliance.fields["usageBasis"] ?? "",
+      usageFrequency: appliance.fields["usageFrequency"] ?? "",
+      usesPerPeriod: appliance.fields["usageTimesPerPeriod"] ?? "",
+      hoursPerUse: appliance.fields["usageHoursPerUse"] ?? "",
+    };
+  });
+>>>>>>> elder-cape
 
   const applianceEnergies = data.appliances.map((appliance) => {
     const entry = appliance as WorkspaceEntry;
