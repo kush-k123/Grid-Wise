@@ -111,14 +111,29 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const applianceBreakdownPalette = ["#3B82F6", "#F59E0B", "#8B5CF6", "#F97316", "#06B6D4", "#94A3B8"];
+const applianceBreakdownPalette = [
+  "#3B82F6",
+  "#F59E0B",
+  "#8B5CF6",
+  "#F97316",
+  "#06B6D4",
+  "#94A3B8",
+  "#EC4899",
+  "#84CC16",
+  "#14B8A6",
+  "#E11D48",
+  "#6366F1",
+  "#A16207",
+];
 
-function applianceBreakdownColor(applianceId: string): string {
-  let hash = 0;
-  for (let index = 0; index < applianceId.length; index += 1) {
-    hash = (hash * 31 + applianceId.charCodeAt(index)) >>> 0;
-  }
-  return applianceBreakdownPalette[hash % applianceBreakdownPalette.length];
+function applianceBreakdownColors(applianceIds: string[]): Map<string, string> {
+  const colors = new Map<string, string>();
+  [...new Set(applianceIds)].sort().forEach((id, index) => {
+    const color =
+      applianceBreakdownPalette[index] ?? `hsl(${(index * 137.508) % 360} 68% 52%)`;
+    colors.set(id, color);
+  });
+  return colors;
 }
 
 function sharePercent(value: number, total: number): number {
@@ -164,6 +179,10 @@ export function ConsumerOverview() {
     }
     return [...totals.entries()].map(([name, kwh]) => ({ name, kwh }));
   }, [appliances]);
+  const groupColors = useMemo(
+    () => applianceBreakdownColors(groups.map((group) => group.name)),
+    [groups],
+  );
   const currentType =
     selectedType && groups.some((group) => group.name === selectedType)
       ? selectedType
@@ -296,7 +315,7 @@ export function ConsumerOverview() {
                         {groups.map((group) => (
                           <Cell
                             key={group.name}
-                            fill={applianceBreakdownColor(group.name)}
+                            fill={groupColors.get(group.name) ?? applianceBreakdownPalette[0]}
                           />
                         ))}
                       </Pie>
@@ -320,7 +339,7 @@ export function ConsumerOverview() {
                       <span className="flex min-w-0 items-center gap-2">
                         <i
                           className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ background: applianceBreakdownColor(group.name) }}
+                          style={{ background: groupColors.get(group.name) ?? applianceBreakdownPalette[0] }}
                         />
                         <span className="truncate">{group.name}</span>
                       </span>
@@ -434,7 +453,7 @@ export function ConsumerOverview() {
                       {groups.map((group) => (
                         <Cell
                           key={group.name}
-                          fill={group.name === currentType ? applianceBreakdownColor(group.name) : "#9CA3AF"}
+                          fill={group.name === currentType ? groupColors.get(group.name) ?? applianceBreakdownPalette[0] : "#9CA3AF"}
                           className="cursor-pointer"
                         />
                       ))}
@@ -469,7 +488,7 @@ export function ConsumerOverview() {
                         </span>
                         <i
                           className="h-3 w-3 shrink-0 rounded-full"
-                          style={{ background: active ? applianceBreakdownColor(group.name) : "#9CA3AF" }}
+                          style={{ background: active ? groupColors.get(group.name) ?? applianceBreakdownPalette[0] : "#9CA3AF" }}
                         />
                       </button>
                     );
@@ -705,6 +724,10 @@ export function BreakdownPage() {
     .sort((a, b) => b.energy.kwh - a.energy.kwh);
   const missing = appliances.filter((appliance) => applianceMonthlyKwh(appliance) === null);
   const total = rows.reduce((sum, row) => sum + row.energy.kwh, 0);
+  const applianceColors = useMemo(
+    () => applianceBreakdownColors(rows.map((row) => row.appliance.id)),
+    [rows],
+  );
   return (
     <AppShell mode="consumer" title="Energy Breakdown">
       <div className="page-content">
@@ -783,7 +806,7 @@ export function BreakdownPage() {
                           {rows.map((row) => (
                             <Cell
                               key={row.appliance.id}
-                              fill={applianceBreakdownColor(row.appliance.id)}
+                              fill={applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0]}
                             />
                           ))}
                         </Pie>
@@ -806,7 +829,7 @@ export function BreakdownPage() {
                   <div className="space-y-4">
                     {rows.map((row) => {
                       const share = sharePercent(row.energy.kwh, total);
-                      const color = applianceBreakdownColor(row.appliance.id);
+                      const color = applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0];
                       return (
                         <div key={row.appliance.id}>
                           <div className="flex items-center justify-between gap-3 text-xs">
