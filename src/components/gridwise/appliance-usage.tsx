@@ -8,7 +8,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { elapsedMs, energyKwh, formatDuration, ratedWatts } from "@/data/appliance-usage";
+import { elapsedMs, energyKwh, formatDuration } from "@/data/appliance-usage";
+import { operatingAssumption } from "@/data/appliance-assumptions";
+import {
+  describeSnapshotAssumption,
+  parseUsageHistory,
+} from "@/data/appliance-usage-history";
+import { formatKwh } from "@/data/appliance-usage-estimate";
 import { applianceRoom, type WorkspaceEntry } from "@/data/workspace";
 import { useWorkspace } from "./workspace-store";
 import { EntryDialog } from "./entry-dialog";
@@ -33,7 +39,8 @@ function ManualUsageDialog({
   const selected = state.entries.find(
     (entry) => entry.id === selectedId && entry.kind === "appliance",
   );
-  const watts = selected ? ratedWatts(selected) : null;
+  const assumption = selected ? operatingAssumption(selected) : null;
+  const watts = assumption?.averageWatts ?? null;
   const durationMs = (Number(hours) * 60 + Number(minutes)) * 60_000;
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -47,7 +54,9 @@ function ManualUsageDialog({
       Number(minutes) < 0 ||
       !Number.isFinite(recordedAt)
     ) {
-      setError("Choose an appliance with rated power and enter a time greater than zero.");
+      setError(
+        "Choose an appliance with rated power or operating assumptions and enter a time greater than zero.",
+      );
       return;
     }
     usageDispatch({
@@ -132,9 +141,12 @@ function ManualUsageDialog({
           </div>
           <p className="text-xs text-muted-foreground">
             {watts === null
-              ? "Rated power is needed. Add it or an information-sticker photo in My Appliances."
-              : `${watts} W · ${energyKwh(watts, Math.max(0, durationMs)).toFixed(4)} kWh estimated`}
+              ? "Rated power or an operating assumption is needed. Add it in My Appliances."
+              : `${Math.round(watts * 10) / 10} W est. average · ${energyKwh(watts, Math.max(0, durationMs)).toFixed(4)} kWh estimated`}
           </p>
+          {assumption?.note && (
+            <p className="text-[11px] leading-5 text-muted-foreground">{assumption.note}</p>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -185,7 +197,7 @@ export function ApplianceUsageTracker() {
     <section className="mb-8">
       <PanelTitle
         title="Use an appliance"
-        description="Energy estimates use rated power × time. Timers and history stay in this session only."
+        description="Energy estimates use estimated average operating power × time. Timers stay in this session only."
       />
       <label className="relative block mb-4">
         <Search
@@ -207,7 +219,8 @@ export function ApplianceUsageTracker() {
             <p className="p-4 text-xs text-muted-foreground">No matching appliances.</p>
           )}
           {matches.map((appliance) => {
-            const watts = ratedWatts(appliance);
+            const assumption = operatingAssumption(appliance);
+            const watts = assumption?.averageWatts ?? null;
             const active = usageState.timers.some((timer) => timer.applianceId === appliance.id);
             return (
               <div
@@ -217,7 +230,9 @@ export function ApplianceUsageTracker() {
                 <div className="min-w-0">
                   <h3 className="text-sm break-words">{appliance.name}</h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {watts === null ? "Rated power is needed for an energy estimate" : `${watts} W`}
+                    {watts === null
+                      ? "Rated power or an operating assumption is needed for an energy estimate"
+                      : `${Math.round(watts * 10) / 10} W est. average · ${assumption?.label}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -253,7 +268,7 @@ export function ApplianceUsageTracker() {
       )}
       <PanelTitle
         title={`Active now · ${usageState.timers.filter((timer) => timer.runningSince !== null).length}`}
-        description={`${totalWatts} W rated power running`}
+        description={`${Math.round(totalWatts * 10) / 10} W estimated operating power running`}
       />
       {usageState.timers.length === 0 ? (
         <p className="text-sm text-muted-foreground border-y border-dashed border-border py-8">
@@ -276,8 +291,14 @@ export function ApplianceUsageTracker() {
                 </div>
                 <p className="text-3xl tabular-nums mt-5">{formatDuration(duration)}</p>
                 <p className="text-xs text-muted-foreground mt-2">
-                  {timer.watts} W · {energyKwh(timer.watts, duration).toFixed(4)} kWh estimated
+                  {Math.round(timer.watts * 10) / 10} W est. average ·{" "}
+                  {energyKwh(timer.watts, duration).toFixed(4)} kWh estimated
                 </p>
+                {timer.powerBasis && (
+                  <p className="text-[10px] leading-4 text-muted-foreground mt-1">
+                    {timer.powerBasis}
+                  </p>
+                )}
                 <div className="flex gap-2 mt-5">
                   <Button
                     variant="outline"
@@ -330,7 +351,7 @@ export function ApplianceUsageHistory() {
     <section className="mb-8">
       <PanelTitle
         title="Appliance time history"
-        description="Rated-power estimates, not measured consumption."
+        description="Estimated from average operating power assumptions, not measured consumption."
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={!hasHistory} onClick={() => setConfirmClear(true)}>
@@ -356,7 +377,7 @@ export function ApplianceUsageHistory() {
                 <th>APPLIANCE</th>
                 <th>DATE</th>
                 <th>TIME USED</th>
-                <th>RATED POWER</th>
+                <th>EST. POWER</th>
                 <th>EST. ENERGY</th>
                 <th />
               </tr>
@@ -372,7 +393,14 @@ export function ApplianceUsageHistory() {
                   </td>
                   <td>{new Date(record.recordedAt).toLocaleDateString()}</td>
                   <td className="tabular-nums">{formatDuration(record.durationMs)}</td>
-                  <td>{record.watts} W</td>
+                  <td>
+                    {Math.round(record.watts * 10) / 10} W
+                    {record.powerBasis && (
+                      <small className="block text-muted-foreground mt-1 max-w-[240px]">
+                        {record.powerBasis}
+                      </small>
+                    )}
+                  </td>
                   <td>{energyKwh(record.watts, record.durationMs).toFixed(4)} kWh</td>
                   <td>
                     <Button
@@ -420,6 +448,96 @@ export function ApplianceUsageHistory() {
           </div>
         </DialogContent>
       </Dialog>
+    </section>
+  );
+}
+
+type EstimateHistoryRow = {
+  id: string;
+  name: string;
+  snapshot: ReturnType<typeof parseUsageHistory>[number];
+  changeLabel: string;
+};
+
+export function ApplianceEstimateHistory() {
+  const { state } = useWorkspace();
+  const rows: EstimateHistoryRow[] = state.entries
+    .filter((entry) => entry.kind === "appliance")
+    .flatMap((appliance) => {
+      const history = parseUsageHistory(appliance.fields["usageHistory"]);
+      return history.map((snapshot, index) => {
+        const previous = [...history.slice(0, index)]
+          .reverse()
+          .find((candidate) => candidate.kwh !== null);
+        let changeLabel = "Initial saved estimate";
+        if (previous && snapshot.kwh !== null && previous.kwh !== null) {
+          const delta = snapshot.kwh - previous.kwh;
+          const percent = previous.kwh > 0 ? (delta / previous.kwh) * 100 : null;
+          changeLabel =
+            Math.abs(delta) < 1e-6
+              ? "No change"
+              : `${delta > 0 ? "+" : ""}${formatKwh(Math.abs(delta))} kWh${
+                  percent === null
+                    ? ""
+                    : ` (${delta > 0 ? "+" : ""}${percent.toFixed(0)}%)`
+                } vs previous`;
+        }
+        return {
+          id: `${appliance.id}:${snapshot.recordedAt}:${index}`,
+          name: appliance.name,
+          snapshot,
+          changeLabel,
+        };
+      });
+    })
+    .sort((a, b) => b.snapshot.recordedAt - a.snapshot.recordedAt);
+
+  return (
+    <section className="mb-8">
+      <PanelTitle
+        title="Saved usage estimate history"
+        description="Earlier saved monthly estimates and operating assumptions. Current values stay in each appliance; history is saved with it."
+      />
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-8 border-y border-dashed border-border">
+          No saved estimate changes yet. Editing an appliance’s usage or operating assumptions
+          records a new history entry.
+        </p>
+      ) : (
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>APPLIANCE</th>
+                <th>SAVED</th>
+                <th>MONTHLY ESTIMATE</th>
+                <th>OPERATING ASSUMPTION</th>
+                <th>CHANGE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.name}</td>
+                  <td>{new Date(row.snapshot.recordedAt).toLocaleDateString()}</td>
+                  <td>
+                    {row.snapshot.kwh === null ? "Not set" : `${formatKwh(row.snapshot.kwh)} kWh`}
+                  </td>
+                  <td>
+                    {describeSnapshotAssumption(row.snapshot)}
+                    {row.snapshot.ratedWatts !== null && (
+                      <small className="block text-muted-foreground mt-1">
+                        {row.snapshot.ratedWatts} W rated
+                      </small>
+                    )}
+                  </td>
+                  <td>{row.changeLabel}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

@@ -14,6 +14,15 @@ import { getAppliancePreset } from "@/data/appliance-presets";
 import { applianceNeedsStickerPhoto, getApplianceStickerLocation } from "@/data/appliance-sticker";
 import { cleanApplianceText, entryDefinitions, normalizeApplianceFields, type EntryKind, type WorkspaceEntry } from "@/data/workspace";
 import { categoryRatedPower, ratedPowerSourceLabel } from "@/data/appliance-rated-power";
+import {
+  operatingAssumption,
+  validateApplianceNumericFields,
+} from "@/data/appliance-assumptions";
+import { validateUsageHistoryField } from "@/data/appliance-usage-history";
+import {
+  usageFieldsFor,
+  usagePatternFromFields,
+} from "@/data/appliance-usage-estimate";
 import type { ApplianceIdentification } from "@/lib/appliance-scan.functions";
 import { AppliancePhotoScan } from "./appliance-photo-scan";
 import { useWorkspace } from "./workspace-store";
@@ -153,9 +162,29 @@ export function EntryDialog({
           aiQuotaError ?? "Could not check the AI generation limit. Try again shortly.",
         );
       }
-      const appliances = state.entries.filter(
-        (item): item is WorkspaceEntry & { kind: "appliance" } => item.kind === "appliance",
-      );
+      const aiFieldKeys = [
+        "category",
+        "power",
+        "ratedPowerSource",
+        "usage",
+        "usageBasis",
+        "usageFrequency",
+        "usageTimesPerPeriod",
+        "usageHoursPerUse",
+        "averagePowerW",
+        "dutyCyclePercent",
+        "usageHistory",
+      ];
+      const appliances = state.entries
+        .filter(
+          (item): item is WorkspaceEntry & { kind: "appliance" } => item.kind === "appliance",
+        )
+        .map((item) => ({
+          ...item,
+          fields: Object.fromEntries(
+            aiFieldKeys.map((key) => [key, item.fields[key] ?? ""]),
+          ),
+        }));
       const savedGoals: GoalSuggestionHistory[] = state.entries
         .filter((item) => item.kind === "goal")
         .map((goal) => ({
@@ -237,6 +266,8 @@ export function EntryDialog({
   }
 
   const suggestedName = useRef("");
+  const applianceAssumptionPreview =
+    kind === "appliance" ? operatingAssumption({ name, fields }) : null;
 
   function applyScan(result: ApplianceIdentification) {
     const annual = result.annualEnergyKwh;
@@ -272,6 +303,8 @@ export function EntryDialog({
           "usageTimesPerPeriod",
           "usageHoursPerUse",
           "ratedPowerSource",
+          "averagePowerW",
+          "dutyCyclePercent",
         ]) {
           delete next[key];
         }
@@ -322,6 +355,27 @@ export function EntryDialog({
     const savedFields = { ...fields };
     if (kind === "appliance") {
       Object.assign(savedFields, normalizeApplianceFields(savedFields));
+      for (const key of ["averagePowerW", "dutyCyclePercent"]) {
+        const trimmed = savedFields[key]?.trim() ?? "";
+        if (trimmed) savedFields[key] = trimmed;
+        else delete savedFields[key];
+      }
+      const issues = [
+        ...validateApplianceNumericFields(savedFields),
+        ...validateUsageHistoryField(savedFields["usageHistory"]),
+      ];
+      if (issues.length > 0) {
+        toast.error(issues[0]!);
+        return;
+      }
+      const pattern = usagePatternFromFields(savedFields);
+      const assumption = operatingAssumption({ name: name.trim(), fields: savedFields });
+      if (pattern && assumption) {
+        Object.assign(
+          savedFields,
+          usageFieldsFor(assumption.averageWatts, pattern, assumption),
+        );
+      }
     }
     delete savedFields["presetId"];
     if (kind === "appliance" && selectedPreset) savedFields["presetId"] = selectedPreset.id;
@@ -552,6 +606,72 @@ export function EntryDialog({
               </Fragment>
             ))}
           </div>
+          {kind === "appliance" && (
+            <details
+              className="rounded-md border border-border p-4"
+              open={Boolean(fields["averagePowerW"]?.trim() || fields["dutyCyclePercent"]?.trim())}
+            >
+              <summary className="cursor-pointer text-xs font-medium">
+                Operating assumptions (optional)
+              </summary>
+              <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+                Rated power is the nameplate rating. If the appliance cycles or idles, you can
+                optionally enter an estimated average operating power or duty cycle instead of
+                treating rated power as continuous. These are estimates, not measurements.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="text-xs" htmlFor="entry-average-power">
+                  Average operating power (W)
+                  <input
+                    id="entry-average-power"
+                    type="number"
+                    min="0.01"
+                    max="30000"
+                    step="any"
+                    placeholder="Optional"
+                    className="mt-2 w-full"
+                    value={fields["averagePowerW"] ?? ""}
+                    onChange={(event) =>
+                      setFields((current) => ({
+                        ...current,
+                        averagePowerW: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label className="text-xs" htmlFor="entry-duty-cycle">
+                  Duty cycle (% of rated power)
+                  <input
+                    id="entry-duty-cycle"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="any"
+                    placeholder="Optional"
+                    className="mt-2 w-full"
+                    value={fields["dutyCyclePercent"] ?? ""}
+                    onChange={(event) =>
+                      setFields((current) => ({
+                        ...current,
+                        dutyCyclePercent: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+              </div>
+              <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
+                {fields["averagePowerW"]?.trim()
+                  ? "Average operating power takes precedence over duty cycle."
+                  : "Leave both blank to use rated power, with a clearly labeled typical duty-cycle estimate for cycling appliance types."}
+              </p>
+              {applianceAssumptionPreview && (
+                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                  Estimated operating power: {Math.round(applianceAssumptionPreview.averageWatts * 10) / 10} W ·{" "}
+                  {applianceAssumptionPreview.label}
+                </p>
+              )}
+            </details>
+          )}
           {kind === "goal" && (fields["monthlyKwh"] || fields["monthlyCost"]) && (
             <section className="space-y-3 rounded-md border border-border p-4">
               <div>
@@ -599,7 +719,8 @@ export function EntryDialog({
           {kind === "appliance" && (
             <p className="-mt-3 text-[11px] leading-5 text-muted-foreground">
               Preset wattages are typical starting points, not measurements. After saving, GridWise
-              asks how often you use the appliance and estimates monthly kWh from its rated power.
+              asks how often you use the appliance and estimates monthly kWh from its operating
+              assumptions, using rated power only as a fallback when no cycling estimate exists.
             </p>
           )}
           <div className="flex justify-end gap-3 pt-3 border-t border-border">

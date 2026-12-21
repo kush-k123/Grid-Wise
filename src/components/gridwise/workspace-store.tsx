@@ -10,8 +10,11 @@ import {
 } from "react";
 import { usageReducer, type UsageAction, type UsageState } from "@/data/appliance-usage";
 import {
+  normalizeStoredApplianceFields,
+  recordApplianceUsageChange,
+} from "@/data/appliance-usage-history";
+import {
   createWorkspaceState,
-  normalizeApplianceFields,
   workspaceReducer,
   type WorkspaceAction,
   type WorkspaceEntry,
@@ -37,7 +40,7 @@ function readLocalAppliances(): WorkspaceEntry[] {
         Boolean(entry.fields) &&
         typeof entry.fields === "object" &&
         !Array.isArray(entry.fields),
-    ).map((entry) => ({ ...entry, fields: normalizeApplianceFields(entry.fields) }));
+    ).map((entry) => ({ ...entry, fields: normalizeStoredApplianceFields(entry.fields) }));
   } catch {
     return [];
   }
@@ -170,8 +173,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setApplianceSyncError("");
     try {
       const entries = readLocalAppliances();
-      const saved = { ...entry, name: entry.name.trim() };
-      const updated = entries.some((candidate) => candidate.id === saved.id)
+      const previous = entries.find((candidate) => candidate.id === entry.id);
+      const saved = recordApplianceUsageChange(previous, {
+        ...entry,
+        name: entry.name.trim(),
+        fields: normalizeStoredApplianceFields(entry.fields),
+      });
+      const updated = previous
         ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
         : [...entries, saved];
 

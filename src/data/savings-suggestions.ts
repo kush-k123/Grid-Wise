@@ -1,4 +1,6 @@
 import type { WorkspaceEntry } from "./workspace";
+import { operatingAssumption } from "./appliance-assumptions";
+import { compareApplianceUsage } from "./appliance-usage-history";
 import {
   applianceMonthlyKwh,
   usagePatternFromFields,
@@ -79,6 +81,20 @@ export function createSavingsSuggestions(
     const isCycleAppliance = /dishwasher|washing machine|clothes washer|washer|dryer/i.test(
       `${appliance.fields["category"] ?? ""} ${appliance.name}`,
     );
+    const powerAssumption = operatingAssumption(appliance);
+    const comparison = compareApplianceUsage(appliance);
+    const powerContext =
+      powerAssumption && energy.source === "usage-pattern"
+        ? ` Operating power: ${powerAssumption.note}.`
+        : "";
+    const historyContext =
+      comparison.previousKwh !== null && comparison.currentKwh !== null
+        ? ` Saved history: previous estimate ${comparison.previousKwh.toFixed(2)} kWh/mo${
+            comparison.deltaPercent === null
+              ? ""
+              : `; current is ${comparison.deltaPercent > 0 ? "+" : ""}${comparison.deltaPercent.toFixed(0)}%`
+          }.`
+        : "";
 
     let monthlyKwhSaved: number;
     let title: string;
@@ -107,6 +123,7 @@ export function createSavingsSuggestions(
     }
 
     if (!Number.isFinite(monthlyKwhSaved) || monthlyKwhSaved <= 0) return [];
+    assumption = `${assumption}${powerContext}${historyContext}`.slice(0, 500);
     const monthlyCostSaved = monthlyKwhSaved * electricityRate;
 
     return [

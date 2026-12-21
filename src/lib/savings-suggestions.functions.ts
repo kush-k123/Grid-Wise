@@ -1,14 +1,26 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createSavingsSuggestions } from "@/data/savings-suggestions";
+import { validateApplianceNumericFields } from "@/data/appliance-assumptions";
+import { validateUsageHistoryField } from "@/data/appliance-usage-history";
 import type { WorkspaceEntry } from "@/data/workspace";
 
-const applianceSchema = z.object({
-  id: z.string().min(1).max(120),
-  kind: z.literal("appliance"),
-  name: z.string().max(120),
-  fields: z.record(z.string(), z.string().max(200)).default({}),
-});
+const applianceSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    kind: z.literal("appliance"),
+    name: z.string().max(120),
+    fields: z.record(z.string().max(80), z.string().max(2000)).default({}),
+  })
+  .superRefine(({ fields }, ctx) => {
+    const issues = [
+      ...validateApplianceNumericFields(fields),
+      ...validateUsageHistoryField(fields["usageHistory"]),
+    ];
+    for (const message of issues) {
+      ctx.addIssue({ code: "custom", message, path: ["fields"] });
+    }
+  });
 
 const inputSchema = z.object({
   appliances: z.array(applianceSchema).max(100),

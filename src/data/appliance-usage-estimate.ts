@@ -1,5 +1,10 @@
 import type { WorkspaceEntry } from "./workspace";
 import { ratedWatts } from "./appliance-usage";
+import {
+  operatingAssumption,
+  type OperatingAssumption,
+  type OperatingAssumptionSource,
+} from "./appliance-assumptions";
 
 export type UsageFrequency = "daily" | "weekly" | "monthly";
 
@@ -18,6 +23,10 @@ export type ApplianceEnergy = {
   kwh: number;
   basis: string;
   source: "usage-pattern" | "catalog-estimate" | "model-estimate" | "entered";
+  ratedWatts: number | null;
+  averageWatts: number | null;
+  dutyCyclePercent: number | null;
+  assumptionSource: OperatingAssumptionSource | null;
 };
 
 export function isUsageFrequency(value: unknown): value is UsageFrequency {
@@ -37,8 +46,9 @@ export function usesPerMonth(frequency: UsageFrequency, timesPerPeriod: number):
 }
 
 /**
- * Monthly energy from rated power and a usage pattern. This is an estimate:
- * rated power × hours per use × uses per month, never a measured reading.
+ * Monthly energy from operating watts and a usage pattern. This is an estimate,
+ * never a measured reading. Pass estimated average operating watts, not rated
+ * power, for appliances that cycle or idle.
  */
 export function monthlyEnergyKwh(
   watts: number,
@@ -67,36 +77,53 @@ export function usagePatternFromFields(fields: Record<string, string>): UsagePat
   return { frequency, timesPerPeriod, hoursPerUse };
 }
 
-export function usageFieldsFor(watts: number, pattern: UsagePattern): Record<string, string> {
+export function usageFieldsFor(
+  watts: number,
+  pattern: UsagePattern,
+  assumption?: OperatingAssumption | null,
+): Record<string, string> {
+  const operatingWatts = assumption?.averageWatts ?? watts;
   const kwh = monthlyEnergyKwh(
-    watts,
+    operatingWatts,
     pattern.frequency,
     pattern.timesPerPeriod,
     pattern.hoursPerUse,
   );
   const uses = pattern.timesPerPeriod === 1 ? "use" : "uses";
+  const basis = assumption
+    ? `Estimated from ${pattern.timesPerPeriod} ${uses} per ${pattern.frequency} at ${pattern.hoursPerUse} h each using ${assumption.note}; not measured`
+    : `Estimated from ${pattern.timesPerPeriod} ${uses} per ${pattern.frequency} at ${pattern.hoursPerUse} h each; not measured`;
   return {
     usageFrequency: pattern.frequency,
     usageTimesPerPeriod: String(pattern.timesPerPeriod),
     usageHoursPerUse: String(pattern.hoursPerUse),
     usage: kwh > 0 ? kwh.toFixed(2) : "",
-    usageBasis: `Estimated from ${pattern.timesPerPeriod} ${uses} per ${pattern.frequency} at ${pattern.hoursPerUse} h each; not measured`,
+    usageBasis: basis,
+  };
+}
+
+function assumptionFields(assumption: OperatingAssumption | null) {
+  return {
+    ratedWatts: assumption?.ratedWatts ?? null,
+    averageWatts: assumption?.averageWatts ?? null,
+    dutyCyclePercent: assumption?.dutyCyclePercent ?? null,
+    assumptionSource: assumption?.source ?? null,
   };
 }
 
 /**
- * The one monthly kWh value the consumer views use. A stored value wins, then a
- * stored usage pattern, and anything else is treated as not set.
+ * The one monthly kWh value the consumer views use. A stored usage pattern wins,
+ * then a stored monthly value, and anything else is treated as not set.
  */
 export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | null {
   if (entry.kind !== "appliance") return null;
 
   const pattern = usagePatternFromFields(entry.fields);
   if (pattern) {
-    const watts = ratedWatts(entry);
-    if (watts === null) return null;
+    const assumption = operatingAssumption(entry);
+    if (assumption === null) return null;
     const kwh = monthlyEnergyKwh(
-      watts,
+      assumption.averageWatts,
       pattern.frequency,
       pattern.timesPerPeriod,
       pattern.hoursPerUse,
@@ -104,8 +131,9 @@ export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | nu
     if (kwh <= 0) return null;
     return {
       kwh,
-      basis: usageFieldsFor(watts, pattern)["usageBasis"] ?? "",
+      basis: usageFieldsFor(assumption.averageWatts, pattern, assumption)["usageBasis"] ?? "",
       source: "usage-pattern",
+      ...assumptionFields(assumption),
     };
   }
 
@@ -117,7 +145,15 @@ export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | nu
       : /catalog|photo|rating/i.test(basis)
         ? "catalog-estimate"
         : "entered";
-    return { kwh: stored, basis: basis || "Monthly value you entered", source };
+    return {
+      kwh: stored,
+      basis: basis || "Monthly value you entered",
+      source,
+      ratedWatts: ratedWatts(entry),
+      averageWatts: null,
+      dutyCyclePercent: null,
+      assumptionSource: null,
+    };
   }
   return null;
 }
