@@ -111,14 +111,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const breakdownColors = [
-  "#10B981",
-  "#059669",
-  "#34D399",
-  "#065F46",
-  "#6EE7B7",
-  "#047857",
-];
+const applianceBreakdownPalette = ["#3B82F6", "#F59E0B", "#8B5CF6", "#F97316", "#06B6D4", "#94A3B8"];
+
+function applianceBreakdownColor(applianceId: string): string {
+  let hash = 0;
+  for (let index = 0; index < applianceId.length; index += 1) {
+    hash = (hash * 31 + applianceId.charCodeAt(index)) >>> 0;
+  }
+  return applianceBreakdownPalette[hash % applianceBreakdownPalette.length];
+}
 
 function sharePercent(value: number, total: number): number {
   return total > 0 ? (value / total) * 100 : 0;
@@ -292,11 +293,10 @@ export function ConsumerOverview() {
                         stroke="none"
                         isAnimationActive={false}
                       >
-                        <Cell key="first" fill={breakdownColors[0]} />
-                        {groups.slice(1).map((group, index) => (
+                        {groups.map((group) => (
                           <Cell
                             key={group.name}
-                            fill={breakdownColors[(index + 1) % breakdownColors.length]}
+                            fill={applianceBreakdownColor(group.name)}
                           />
                         ))}
                       </Pie>
@@ -312,7 +312,7 @@ export function ConsumerOverview() {
                   Estimates from your usage patterns and saved appliance data
                 </p>
                 <div className="mt-3 space-y-2">
-                  {groups.slice(0, 4).map((group, index) => (
+                  {groups.slice(0, 4).map((group) => (
                     <div
                       key={group.name}
                       className="flex items-center justify-between gap-2 text-xs"
@@ -320,7 +320,7 @@ export function ConsumerOverview() {
                       <span className="flex min-w-0 items-center gap-2">
                         <i
                           className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ background: breakdownColors[index % breakdownColors.length] }}
+                          style={{ background: applianceBreakdownColor(group.name) }}
                         />
                         <span className="truncate">{group.name}</span>
                       </span>
@@ -434,7 +434,7 @@ export function ConsumerOverview() {
                       {groups.map((group) => (
                         <Cell
                           key={group.name}
-                          fill={group.name === currentType ? "var(--primary)" : "var(--muted)"}
+                          fill={group.name === currentType ? applianceBreakdownColor(group.name) : "#9CA3AF"}
                           className="cursor-pointer"
                         />
                       ))}
@@ -469,7 +469,7 @@ export function ConsumerOverview() {
                         </span>
                         <i
                           className="h-3 w-3 shrink-0 rounded-full"
-                          style={{ background: active ? "var(--primary)" : "var(--muted)" }}
+                          style={{ background: active ? applianceBreakdownColor(group.name) : "#9CA3AF" }}
                         />
                       </button>
                     );
@@ -780,10 +780,10 @@ export function BreakdownPage() {
                           stroke="none"
                           isAnimationActive={false}
                         >
-                          {rows.map((row, index) => (
+                          {rows.map((row) => (
                             <Cell
                               key={row.appliance.id}
-                              fill={breakdownColors[index % breakdownColors.length]}
+                              fill={applianceBreakdownColor(row.appliance.id)}
                             />
                           ))}
                         </Pie>
@@ -804,9 +804,9 @@ export function BreakdownPage() {
                     </div>
                   </div>
                   <div className="space-y-4">
-                    {rows.map((row, index) => {
+                    {rows.map((row) => {
                       const share = sharePercent(row.energy.kwh, total);
-                      const color = breakdownColors[index % breakdownColors.length];
+                      const color = applianceBreakdownColor(row.appliance.id);
                       return (
                         <div key={row.appliance.id}>
                           <div className="flex items-center justify-between gap-3 text-xs">
