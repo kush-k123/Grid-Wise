@@ -171,13 +171,22 @@ export function ConsumerOverview() {
   const total = totalMonthlyKwh(appliances);
   const groups = useMemo(() => {
     const totals = new Map<string, number>();
+    const applianceNames = new Map<string, string[]>();
     for (const appliance of appliances) {
       const energy = applianceMonthlyKwh(appliance);
       if (!energy) continue;
       const type = appliance.fields["category"]?.trim() || "Uncategorized";
       totals.set(type, (totals.get(type) ?? 0) + energy.kwh);
+      const names = applianceNames.get(type) ?? [];
+      const applianceName = appliance.name.trim() || type;
+      if (!names.includes(applianceName)) names.push(applianceName);
+      applianceNames.set(type, names);
     }
-    return [...totals.entries()].map(([name, kwh]) => ({ name, kwh }));
+    return [...totals.entries()].map(([name, kwh]) => ({
+      name,
+      kwh,
+      applianceNames: applianceNames.get(name) ?? [name],
+    }));
   }, [appliances]);
   const groupColors = useMemo(
     () => applianceBreakdownColors(groups.map((group) => group.name)),
@@ -341,7 +350,7 @@ export function ConsumerOverview() {
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{ background: groupColors.get(group.name) ?? applianceBreakdownPalette[0] }}
                         />
-                        <span className="truncate">{group.name}</span>
+                        <span className="truncate">{group.applianceNames.join(", ")}</span>
                       </span>
                       <span className="shrink-0 tabular-nums">{formatKwh(group.kwh)} kWh</span>
                     </div>
