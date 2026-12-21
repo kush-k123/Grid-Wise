@@ -8,6 +8,9 @@ export function applianceRoom(fields: Record<string, string>): string {
 export function cleanApplianceText(value: string, maxLength: number): string {
   return value.replace(/[<>]/g, "").trim().slice(0, maxLength);
 }
+export function cleanApplianceInput(value: string, maxLength: number): string {
+  return value.replace(/[<>]/g, "").slice(0, maxLength);
+}
 export function normalizeApplianceFields(fields: Record<string, string>): Record<string, string> {
   const next = { ...fields };
   if (next["category"] !== undefined) next["category"] = cleanApplianceText(next["category"], 80);
@@ -135,6 +138,8 @@ export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
     plural: "goals",
     fields: [
       { key: "target", label: "Target reduction (%)", type: "number" },
+      { key: "effort", label: "Effort", options: ["Low", "Medium", "High"] },
+      { key: "impact", label: "Impact", options: ["Low", "Medium", "High"] },
       { key: "deadline", label: "Target date" },
       { key: "notes", label: "Notes", type: "textarea" },
     ],

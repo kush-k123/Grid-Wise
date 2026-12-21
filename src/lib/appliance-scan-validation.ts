@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_RATED_POWER_W } from "@/data/appliance-rated-power";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -10,7 +11,7 @@ export const catalogMatchSchema = z.object({
   matchedModel: z.string().max(200),
   matchType: z.enum(["exact", "family"]),
   annualEnergyKwh: z.number().finite().min(0).nullable(),
-  ratedPowerW: z.number().finite().min(0).nullable().default(null),
+  ratedPowerW: z.number().finite().min(0).max(MAX_RATED_POWER_W).nullable().default(null),
   voltageV: z.number().finite().min(0).nullable(),
 });
 
@@ -19,17 +20,23 @@ export type CatalogMatch = z.infer<typeof catalogMatchSchema>;
 export const specValueSourceSchema = z.enum(["photo-analysis", "energy-star-catalog", "unknown"]);
 
 export const identificationSchema = z.object({
-  category: z.string().max(200).nullable(),
-  manufacturer: z.string().max(200).nullable(),
-  model: z.string().max(200).nullable(),
-  ratedPowerW: z.number().finite().min(0).nullable(),
+  category: z.string().max(200).nullable().default(null),
+  manufacturer: z.string().max(200).nullable().default(null),
+  model: z.string().max(200).nullable().default(null),
+  ratedPowerW: z
+    .number()
+    .finite()
+    .min(0)
+    .max(MAX_RATED_POWER_W)
+    .nullable()
+    .default(null),
   ratedPowerSource: specValueSourceSchema.default("unknown"),
-  annualEnergyKwh: z.number().finite().min(0).nullable(),
+  annualEnergyKwh: z.number().finite().min(0).nullable().default(null),
   annualEnergySource: specValueSourceSchema.default("unknown"),
-  voltageV: z.number().finite().min(0).nullable(),
+  voltageV: z.number().finite().min(0).nullable().default(null),
   voltageSource: specValueSourceSchema.default("unknown"),
   confidence: z.enum(["high", "medium", "low"]),
-  evidence: z.string().max(2000).nullable(),
+  evidence: z.string().max(2000).nullable().default(null),
   catalogMatch: catalogMatchSchema.nullable().default(null),
 });
 

@@ -35,7 +35,11 @@ import { applianceRoom, MAX_AI_GOALS_PER_DAY, type WorkspaceEntry } from "@/data
 import { ApplianceUsageHistory } from "./appliance-usage";
 import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
 import { ratedWatts } from "@/data/appliance-usage";
-import { applianceRatedPowerSource, ratedPowerSourceLabel } from "@/data/appliance-rated-power";
+import {
+  applianceRatedPowerSource,
+  isEstimatedRatedPower,
+  ratedPowerSourceLabel,
+} from "@/data/appliance-rated-power";
 import {
   applianceMonthlyKwh,
   applianceNeedsUsage,
@@ -46,12 +50,44 @@ import {
   type ApplianceEnergy,
 } from "@/data/appliance-usage-estimate";
 import {
-  costPerKwhFromRecords,
+  electricityRateDetails,
   hasUsableSavingsEstimate,
   goalEntryFromSuggestion,
   type SavingsSuggestion,
 } from "@/data/savings-suggestions";
 import { getSavingsSuggestions } from "@/lib/savings-suggestions.functions";
+
+const SAVINGS_APPLIANCE_FIELD_KEYS = [
+  "category",
+  "power",
+  "ratedPowerSource",
+  "usage",
+  "usageBasis",
+  "usageMode",
+  "usageFrequency",
+  "usageTimesPerPeriod",
+  "usageHoursPerUse",
+  "usageDurationUnit",
+  "usageEnergyPerCycleKwh",
+  "room",
+  "customRoom",
+] as const;
+
+function sanitizeSavingsAppliancePayload(appliance: WorkspaceEntry) {
+  const fields: Record<string, string> = {};
+  for (const key of SAVINGS_APPLIANCE_FIELD_KEYS) {
+    const value = appliance.fields[key];
+    if (typeof value === "string" && value.trim()) {
+      fields[key] = value.slice(0, 200);
+    }
+  }
+  return {
+    id: appliance.id,
+    kind: "appliance" as const,
+    name: appliance.name.slice(0, 120),
+    fields,
+  };
+}
 import {
   Dialog,
   DialogContent,
@@ -299,28 +335,35 @@ export function ConsumerOverview() {
               />
             ) : (
               <div className="space-y-3">
-                {goals.slice(0, 2).map((goal) => (
-                  <article key={goal.id} className="rounded-lg border border-border p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="min-w-0 break-words text-sm">{goal.name}</p>
-                      <span
-                        className={
-                          (goal.fields["status"] ?? "Active") === "Achieved"
-                            ? "badge good"
-                            : "badge"
-                        }
-                      >
-                        {goal.fields["status"] ?? "Active"}
-                      </span>
-                    </div>
-                    {goal.fields["monthlyKwh"] && (
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Estimated {formatSavingsKwh(Number(goal.fields["monthlyKwh"]))} kWh saved
-                        monthly
-                      </p>
-                    )}
-                  </article>
-                ))}
+                {goals.slice(0, 2).map((goal) => {
+                  const monthlyKwh = Number(goal.fields["monthlyKwh"]);
+                  const monthlyCost = Number(goal.fields["monthlyCost"]);
+                  const hasKwh = Number.isFinite(monthlyKwh) && monthlyKwh > 0;
+                  const hasCost = Number.isFinite(monthlyCost) && monthlyCost > 0;
+                  return (
+                    <article key={goal.id} className="rounded-lg border border-border p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 break-words text-sm">{goal.name}</p>
+                        <span
+                          className={
+                            (goal.fields["status"] ?? "Active") === "Achieved"
+                              ? "badge good"
+                              : "badge"
+                          }
+                        >
+                          {goal.fields["status"] ?? "Active"}
+                        </span>
+                      </div>
+                      {(hasKwh || hasCost) && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {hasKwh ? `Est. ${formatSavingsKwh(monthlyKwh)} kWh/mo` : ""}
+                          {hasKwh && hasCost ? " · " : ""}
+                          {hasCost ? `${formatSavingsCost(monthlyCost)}/mo` : ""}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -528,6 +571,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                 </thead>
                 <tbody>
                   {filtered.map((a) => {
+                    const watts = ratedWatts(a);
                     const energy = applianceMonthlyKwh(a);
                     return (
                       <tr key={a.id}>
@@ -537,7 +581,18 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                             {a.fields["manufacturer"] || a.fields["category"]}
                           </small>
                         </td>
-                        <td>{ratedWatts(a) ? <>{ratedWatts(a)} W<small className="block text-muted-foreground mt-1">{ratedPowerSourceLabel(applianceRatedPowerSource(a.fields))}</small></> : "—"}</td>
+                        <td>
+                          {watts !== null ? (
+                            <>
+                              {watts} W
+                              <small className="block text-muted-foreground mt-1">
+                                {ratedPowerSourceLabel(applianceRatedPowerSource(a.fields))}
+                              </small>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                         <td>
                           {energy ? (
                             <>
@@ -745,31 +800,34 @@ export function BreakdownPage() {
                   description="Add rated power first, then enter how often and how long you use the appliance."
                 />
                 <div className="divide-y divide-border">
-                  {missing.map((appliance) => (
-                    <div
-                      key={appliance.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm break-words">{appliance.name}</p>
-                        <p className="mt-1 text-[10px] text-muted-foreground">
-                          {ratedWatts(appliance)
-                            ? `${ratedWatts(appliance)} W ${applianceRatedPowerSource(appliance.fields) === "category-estimate" ? "estimated" : "rated"}`
-                            : "Rated power missing"}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          ratedWatts(appliance) ? setCheckin(appliance) : setEditing(appliance)
-                        }
+                  {missing.map((appliance) => {
+                    const watts = ratedWatts(appliance);
+                    return (
+                      <div
+                        key={appliance.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
-                        {ratedWatts(appliance) ? <Clock3 /> : <ScanLine />}
-                        {ratedWatts(appliance) ? "Set usage" : "Add rated power"}
-                      </Button>
-                    </div>
-                  ))}
+                        <div className="min-w-0">
+                          <p className="text-sm break-words">{appliance.name}</p>
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            {watts !== null
+                              ? `${watts} W ${isEstimatedRatedPower(appliance.fields) ? "estimated" : "rated"}`
+                              : "Rated power missing"}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            watts !== null ? setCheckin(appliance) : setEditing(appliance)
+                          }
+                        >
+                          {watts !== null ? <Clock3 /> : <ScanLine />}
+                          {watts !== null ? "Set usage" : "Add rated power"}
+                        </Button>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -822,24 +880,19 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   const savedIds = new Set(
     goals.map((goal) => goal.fields["suggestionId"]).filter((id): id is string => Boolean(id)),
   );
-  const rate = costPerKwhFromRecords(state.entries);
+  const rate = electricityRateDetails(state.entries);
+  const requestPayload = useMemo(
+    () => eligibleAppliances.map(sanitizeSavingsAppliancePayload),
+    [eligibleAppliances],
+  );
   const requestKey = useMemo(
     () =>
       JSON.stringify({
-        appliances: eligibleAppliances.map((appliance) => ({
-          id: appliance.id,
-          name: appliance.name,
-          category: appliance.fields["category"] ?? "",
-          manufacturer: appliance.fields["manufacturer"] ?? "",
-          model: appliance.fields["model"] ?? "",
-          usage: appliance.fields["usage"] ?? "",
-          usageFrequency: appliance.fields["usageFrequency"] ?? "",
-          usageTimesPerPeriod: appliance.fields["usageTimesPerPeriod"] ?? "",
-          usageHoursPerUse: appliance.fields["usageHoursPerUse"] ?? "",
-        })),
+        appliances: requestPayload,
         rate: rate.rate,
+        rateSource: rate.sourceKind,
       }),
-    [eligibleAppliances, rate.rate],
+    [requestPayload, rate.rate, rate.sourceKind],
   );
   const [retryCount, setRetryCount] = useState(0);
   const [suggestionResult, setSuggestionResult] = useState<{
@@ -856,7 +909,11 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
       };
     }
     void getSavingsSuggestions({
-      data: { appliances: eligibleAppliances, electricityRate: rate.rate },
+      data: {
+        appliances: requestPayload,
+        electricityRate: rate.rate,
+        rateSource: rate.sourceKind,
+      },
     })
       .then((result) => {
         if (active) {
@@ -879,7 +936,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
     return () => {
       active = false;
     };
-  }, [eligibleAppliances, requestKey, rate.rate, retryCount]);
+  }, [eligibleAppliances.length, requestPayload, requestKey, rate.rate, rate.sourceKind, retryCount]);
   const currentResult = suggestionResult?.requestKey === requestKey ? suggestionResult : null;
   const suggestions = currentResult?.suggestions ?? [];
   const total = totalMonthlyKwh(appliances);
@@ -945,9 +1002,12 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
         ) : (
           <>
             <p className="mb-5 text-[11px] leading-5 text-muted-foreground">
-              Estimates use {energySourceSummary(eligibleAppliances)} and an electricity rate of $
-              {rate.rate.toFixed(3)}/kWh from {rate.source}. Saved usage patterns determine the
-              action scenario when available; otherwise the card shows a 10% planning assumption.
+              Showing up to the top 5 goals ranked by estimated dollar savings and low effort.
+              Estimates use {energySourceSummary(eligibleAppliances)} and ${rate.rate.toFixed(3)}
+              /kWh from {rate.source}.
+              {rate.sourceKind === "default"
+                ? " Add a usage bill record to calculate savings with your actual rate."
+                : ""}
             </p>
             {!currentResult ? (
               <EmptyState
@@ -984,8 +1044,8 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
             ) : suggestions.length === 0 ? (
               <EmptyState
                 icon={Leaf}
-                title="No action-specific estimate available"
-                description="The available appliance types or estimates do not support a safe, action-specific calculation yet. Add or update appliance use details to see other eligible actions."
+                title="No high-value goals supported yet"
+                description="Essential always-on appliances and negligible low-impact changes are filtered out so you only see realistic, worthwhile goals. Add usage details for higher-draw appliances to unlock quantified recommendations."
                 action={
                   <Button onClick={() => setRetryCount((count) => count + 1)}>Recalculate</Button>
                 }
@@ -996,33 +1056,42 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                   const saved = savedIds.has(suggestion.id);
                   return (
                     <article className="saving-card" key={suggestion.id}>
-                      <div className="saving-icon">
-                        <Lightbulb size={18} />
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="saving-icon">
+                          <Lightbulb size={18} />
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <span className={suggestion.impact === "High" ? "badge good" : "badge"}>
+                            {suggestion.impact} impact
+                          </span>
+                          <span className={suggestion.effort === "Low" ? "badge good" : "badge"}>
+                            {suggestion.effort} effort
+                          </span>
+                        </div>
                       </div>
                       <h3>{suggestion.title}</h3>
                       <p>
                         {suggestion.detail}
                         <span className="mt-2 block text-[10px]">
-                          For {suggestion.applianceName}
+                          For {suggestion.applianceName} · {suggestion.confidence}
                         </span>
+                      </p>
+                      <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-[11px] leading-4 text-muted-foreground">
+                        {suggestion.rationale}
                       </p>
                       <div className="saving-bottom flex-wrap items-start gap-4">
                         <div className="min-w-0 flex-1">
                           <span className="block text-xs font-medium">
-                            Estimated monthly energy saving
+                            Estimated savings
                           </span>
-                          <span className="mt-1 block text-sm tabular-nums">
-                            {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh
+                          <span className="mt-1 block text-sm font-medium tabular-nums">
+                            {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
+                            {formatSavingsCost(suggestion.annualCostSaved)}/yr
                           </span>
-                          <span className="mt-2 block text-xs font-medium">
-                            Estimated monthly cost saving
-                          </span>
-                          <span className="mt-1 block text-sm tabular-nums">
-                            {formatSavingsCost(suggestion.monthlyCostSaved)}
-                          </span>
-                          <span className="mt-2 block text-[10px] text-muted-foreground">
-                            {suggestion.difficulty} · rate ${suggestion.electricityRate.toFixed(3)}
-                            /kWh
+                          <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
+                            {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo · rate $
+                            {suggestion.electricityRate.toFixed(3)}/kWh (
+                            {suggestion.rateSource === "bill" ? "your bill" : "default estimate"})
                           </span>
                           <span className="mt-2 block text-[10px] leading-4 text-muted-foreground">
                             {suggestion.assumption}
@@ -1064,31 +1133,34 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                   description="Add rated power and a household usage pattern, or enter monthly use yourself. Catalog ratings alone are not treated as household consumption."
                 />
                 <div className="divide-y divide-border">
-                  {missing.map((appliance) => (
-                    <div
-                      key={appliance.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm break-words">{appliance.name}</p>
-                        <p className="mt-1 text-[10px] text-muted-foreground">
-                          {ratedWatts(appliance)
-                            ? `${ratedWatts(appliance)} W ${applianceRatedPowerSource(appliance.fields) === "category-estimate" ? "estimated" : "rated"}`
-                            : "Rated power missing"}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          ratedWatts(appliance) ? setCheckin(appliance) : setEditing(appliance)
-                        }
+                  {missing.map((appliance) => {
+                    const watts = ratedWatts(appliance);
+                    return (
+                      <div
+                        key={appliance.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
-                        {ratedWatts(appliance) ? <Clock3 /> : <ScanLine />}
-                        {ratedWatts(appliance) ? "Set usage" : "Add rated power"}
-                      </Button>
-                    </div>
-                  ))}
+                        <div className="min-w-0">
+                          <p className="text-sm break-words">{appliance.name}</p>
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            {watts !== null
+                              ? `${watts} W ${isEstimatedRatedPower(appliance.fields) ? "estimated" : "rated"}`
+                              : "Rated power missing"}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            watts !== null ? setCheckin(appliance) : setEditing(appliance)
+                          }
+                        >
+                          {watts !== null ? <Clock3 /> : <ScanLine />}
+                          {watts !== null ? "Set usage" : "Add rated power"}
+                        </Button>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -1134,7 +1206,28 @@ function GoalCard({
   const achieved = (goal.fields["status"] ?? "Active") === "Achieved";
   const monthlyKwh = Number(goal.fields["monthlyKwh"]);
   const monthlyCost = Number(goal.fields["monthlyCost"]);
+  const annualCostRaw = Number(goal.fields["annualCost"]);
+  const annualCost =
+    Number.isFinite(annualCostRaw) && annualCostRaw > 0
+      ? annualCostRaw
+      : Number.isFinite(monthlyCost) && monthlyCost > 0
+        ? monthlyCost * 12
+        : NaN;
   const target = goal.fields["target"];
+  const effort = goal.fields["effort"];
+  const impact = goal.fields["impact"];
+  const rationale = goal.fields["rationale"];
+  const timeSavedPerUse = goal.fields["timeSavedPerUse"];
+  const timeSavedPeriod = goal.fields["timeSavedPeriod"];
+  const timeSavedPerPeriod =
+    timeSavedPeriod === "day"
+      ? goal.fields["timeSavedPerDay"]
+      : timeSavedPeriod === "week"
+        ? goal.fields["timeSavedPerWeek"]
+        : timeSavedPeriod === "month"
+          ? goal.fields["timeSavedPerMonth"]
+          : undefined;
+  const timeSavedPerMonth = goal.fields["timeSavedPerMonth"];
 
   async function toggleStatus() {
     setSaving(true);
@@ -1159,8 +1252,13 @@ function GoalCard({
             <span className={achieved ? "badge good" : "badge"}>
               {achieved ? "Achieved" : "Active"}
             </span>
-            {goal.fields["difficulty"] && (
-              <span className="badge">{goal.fields["difficulty"]}</span>
+            {impact && (
+              <span className={impact === "High" ? "badge good" : "badge"}>{impact} impact</span>
+            )}
+            {effort ? (
+              <span className={effort === "Low" ? "badge good" : "badge"}>{effort} effort</span>
+            ) : (
+              goal.fields["difficulty"] && <span className="badge">{goal.fields["difficulty"]}</span>
             )}
           </div>
           {goal.fields["applianceName"] && (
@@ -1173,20 +1271,46 @@ function GoalCard({
               {goal.fields["notes"]}
             </p>
           )}
+          {rationale && (
+            <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+              {rationale}
+            </p>
+          )}
         </div>
         <EntryActions entry={goal} onEdit={onEdit} />
       </div>
-      <dl className="mt-5 grid grid-cols-2 gap-5 md:grid-cols-3">
+      <dl className="mt-5 grid grid-cols-2 gap-5 md:grid-cols-4">
         {Number.isFinite(monthlyKwh) && monthlyKwh > 0 && (
           <div>
             <dt className="text-[10px] text-muted-foreground">Estimated monthly savings</dt>
-            <dd className="mt-1 text-xs">{formatSavingsKwh(monthlyKwh)} kWh</dd>
+            <dd className="mt-1 text-xs tabular-nums">{formatSavingsKwh(monthlyKwh)} kWh</dd>
           </div>
         )}
         {Number.isFinite(monthlyCost) && monthlyCost > 0 && (
           <div>
-            <dt className="text-[10px] text-muted-foreground">Estimated monthly cost savings</dt>
-            <dd className="mt-1 text-xs">{formatSavingsCost(monthlyCost)}</dd>
+            <dt className="text-[10px] text-muted-foreground">Estimated cost savings</dt>
+            <dd className="mt-1 text-xs tabular-nums">
+              {formatSavingsCost(monthlyCost)}/mo
+              {Number.isFinite(annualCost) && annualCost > 0
+                ? ` · ${formatSavingsCost(annualCost)}/yr`
+                : ""}
+            </dd>
+          </div>
+        )}
+        {timeSavedPerUse && (
+          <div>
+            <dt className="text-[10px] text-muted-foreground">Time saved</dt>
+            <dd className="mt-1 text-xs tabular-nums">
+              {timeSavedPerUse}/use
+              {timeSavedPerPeriod && timeSavedPeriod ? (
+                <span className="block text-[10px] text-muted-foreground">
+                  {timeSavedPerPeriod}/{timeSavedPeriod}
+                  {timeSavedPerMonth && timeSavedPeriod !== "month"
+                    ? ` · ${timeSavedPerMonth}/mo`
+                    : ""}
+                </span>
+              ) : null}
+            </dd>
           </div>
         )}
         {target && (

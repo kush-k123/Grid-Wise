@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, LoaderCircle, Plus, Sparkles } from "lucide-react";
+import { Check, Clock3, LoaderCircle, Plus, Sparkles } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,10 +12,23 @@ import {
 } from "@/components/ui/dialog";
 import { getAppliancePreset } from "@/data/appliance-presets";
 import { applianceNeedsStickerPhoto, getApplianceStickerLocation } from "@/data/appliance-sticker";
-import { cleanApplianceText, entryDefinitions, normalizeApplianceFields, type EntryKind, type WorkspaceEntry } from "@/data/workspace";
-import { categoryRatedPower, ratedPowerSourceLabel } from "@/data/appliance-rated-power";
+import {
+  cleanApplianceInput,
+  cleanApplianceText,
+  entryDefinitions,
+  normalizeApplianceFields,
+  type EntryKind,
+  type WorkspaceEntry,
+} from "@/data/workspace";
+import {
+  MAX_RATED_POWER_W,
+  parseRatedPowerWatts,
+  ratedPowerSourceLabel,
+  resolveRatedPowerFields,
+} from "@/data/appliance-rated-power";
 import type { ApplianceIdentification } from "@/lib/appliance-scan.functions";
 import { AppliancePhotoScan } from "./appliance-photo-scan";
+import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
 import { useWorkspace } from "./workspace-store";
 import { useCity } from "./city-store";
 import {
@@ -23,8 +36,51 @@ import {
   suggestEnergyGoal,
   type GoalSuggestionHistory,
 } from "@/lib/goal-suggestion.functions";
-import { costPerKwhFromRecords } from "@/data/savings-suggestions";
+import { electricityRateDetails } from "@/data/savings-suggestions";
 import { MAX_AI_GOALS_PER_DAY } from "@/data/workspace";
+
+const USAGE_FIELD_KEYS = [
+  "usageMode",
+  "usageFrequency",
+  "usageTimesPerPeriod",
+  "usageHoursPerUse",
+  "usageDurationUnit",
+  "usageEnergyPerCycleKwh",
+  "usage",
+  "usageBasis",
+] as const;
+
+const GOAL_APPLIANCE_FIELD_KEYS = [
+  "category",
+  "power",
+  "ratedPowerSource",
+  "usage",
+  "usageBasis",
+  "usageMode",
+  "usageFrequency",
+  "usageTimesPerPeriod",
+  "usageHoursPerUse",
+  "usageDurationUnit",
+  "usageEnergyPerCycleKwh",
+  "room",
+  "customRoom",
+] as const;
+
+function sanitizeGoalAppliancePayload(appliance: WorkspaceEntry) {
+  const fields: Record<string, string> = {};
+  for (const key of GOAL_APPLIANCE_FIELD_KEYS) {
+    const value = appliance.fields[key];
+    if (typeof value === "string" && value.trim()) {
+      fields[key] = value.slice(0, 200);
+    }
+  }
+  return {
+    id: appliance.id,
+    kind: "appliance" as const,
+    name: appliance.name.slice(0, 120),
+    fields,
+  };
+}
 
 export function EntryDialog({
   kind,
@@ -42,6 +98,10 @@ export function EntryDialog({
   const { state, saveEntry, applianceSaving, recentAiGoalSuggestions, recordAiGoalSuggestion } =
     useWorkspace();
   const [submitting, setSubmitting] = useState(false);
+  const [usageEditorOpen, setUsageEditorOpen] = useState(false);
+  const [usageSourceEntry, setUsageSourceEntry] = useState<WorkspaceEntry | undefined>(
+    entry?.kind === "appliance" ? entry : undefined,
+  );
   const [generatingGoal, setGeneratingGoal] = useState(false);
   const [goalSuggestionError, setGoalSuggestionError] = useState<string | null>(null);
   const [aiGoalQuota, setAiGoalQuota] = useState<{
@@ -57,7 +117,9 @@ export function EntryDialog({
   const definition = entryDefinitions[kind];
   const [name, setName] = useState(entry?.name ?? "");
   const [fields, setFields] = useState<Record<string, string>>(
-    (entry?.kind === "appliance" ? normalizeApplianceFields(entry.fields) : entry?.fields) ?? {
+    (entry?.kind === "appliance"
+      ? resolveRatedPowerFields(normalizeApplianceFields(entry.fields))
+      : entry?.fields) ?? {
       ...(dataset && ["asset", "connection", "scenario", "report"].includes(kind)
         ? { cityId: String(dataset.city.id), cityName: dataset.city.name }
         : {}),
@@ -84,23 +146,7 @@ export function EntryDialog({
 
   useEffect(() => {
     if (kind !== "appliance") return;
-    setFields((current) => {
-      const source = current["ratedPowerSource"];
-      const power = current["power"]?.trim() ?? "";
-      if (source === "user-cleared") return current;
-      if (power && source !== "category-estimate") {
-        if (source) return current;
-        return { ...current, ratedPowerSource: "user-entry" };
-      }
-      const fallback = categoryRatedPower(current["category"]);
-      if (fallback === null) {
-        if (source !== "category-estimate") return current;
-        return { ...current, power: "", ratedPowerSource: "" };
-      }
-      const nextPower = String(fallback);
-      if (power === nextPower && source === "category-estimate") return current;
-      return { ...current, power: nextPower, ratedPowerSource: "category-estimate" };
-    });
+    setFields((current) => resolveRatedPowerFields(current));
   }, [kind, fields["category"], fields["power"], fields["ratedPowerSource"]]);
 
   function updateField(key: string, value: string) {
@@ -153,9 +199,9 @@ export function EntryDialog({
           aiQuotaError ?? "Could not check the AI generation limit. Try again shortly.",
         );
       }
-      const appliances = state.entries.filter(
-        (item): item is WorkspaceEntry & { kind: "appliance" } => item.kind === "appliance",
-      );
+      const appliances = state.entries
+        .filter((item): item is WorkspaceEntry & { kind: "appliance" } => item.kind === "appliance")
+        .map(sanitizeGoalAppliancePayload);
       const savedGoals: GoalSuggestionHistory[] = state.entries
         .filter((item) => item.kind === "goal")
         .map((goal) => ({
@@ -173,11 +219,12 @@ export function EntryDialog({
         }))
         .filter((goal) => goal.title.length > 0)
         .slice(-200);
-      const electricityRate = costPerKwhFromRecords(state.entries).rate;
+      const rate = electricityRateDetails(state.entries);
       const result = await suggestGoal({
         data: {
           appliances,
-          electricityRate,
+          electricityRate: rate.rate,
+          rateSource: rate.sourceKind,
           savedGoals,
           recentSuggestions: recentAiGoalSuggestions,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -196,17 +243,53 @@ export function EntryDialog({
       setAiGoalQuota(result.quota);
       setAiQuotaError(null);
       setName(draft.title);
-      setFields((current) => ({
-        ...current,
-        notes: draft.description,
-        ...(draft.applianceId ? { applianceId: draft.applianceId } : {}),
-        ...(draft.applianceName ? { applianceName: draft.applianceName } : {}),
-        ...(draft.action ? { aiAction: draft.action } : {}),
-        ...(draft.monthlyKwh !== undefined ? { monthlyKwh: String(draft.monthlyKwh) } : {}),
-        ...(draft.monthlyCost !== undefined ? { monthlyCost: String(draft.monthlyCost) } : {}),
-        ...(draft.basis ? { basis: draft.basis } : {}),
-        ...(draft.suggestionId ? { suggestionId: draft.suggestionId } : {}),
-      }));
+      setFields((current) => {
+        const next: Record<string, string> = { ...current };
+        for (const key of [
+          "applianceId",
+          "applianceName",
+          "aiAction",
+          "difficulty",
+          "effort",
+          "impact",
+          "rationale",
+          "monthlyKwh",
+          "monthlyCost",
+          "annualCost",
+          "rateSource",
+          "basis",
+          "suggestionId",
+          "timeSavedPerUse",
+          "timeSavedPerDay",
+          "timeSavedPerWeek",
+          "timeSavedPerMonth",
+          "timeSavedPeriod",
+        ]) {
+          delete next[key];
+        }
+        return {
+          ...next,
+          notes: draft.description,
+          ...(draft.applianceId ? { applianceId: draft.applianceId } : {}),
+          ...(draft.applianceName ? { applianceName: draft.applianceName } : {}),
+          ...(draft.action ? { aiAction: draft.action } : {}),
+          ...(draft.difficulty ? { difficulty: draft.difficulty } : {}),
+          ...(draft.effort ? { effort: draft.effort } : {}),
+          ...(draft.impact ? { impact: draft.impact } : {}),
+          ...(draft.rationale ? { rationale: draft.rationale } : {}),
+          ...(draft.monthlyKwh !== undefined ? { monthlyKwh: String(draft.monthlyKwh) } : {}),
+          ...(draft.monthlyCost !== undefined ? { monthlyCost: String(draft.monthlyCost) } : {}),
+          ...(draft.annualCost !== undefined ? { annualCost: String(draft.annualCost) } : {}),
+          ...(draft.rateSource ? { rateSource: draft.rateSource } : {}),
+          ...(draft.basis ? { basis: draft.basis } : {}),
+          ...(draft.suggestionId ? { suggestionId: draft.suggestionId } : {}),
+          ...(draft.timeSavedPerUse ? { timeSavedPerUse: draft.timeSavedPerUse } : {}),
+          ...(draft.timeSavedPerDay ? { timeSavedPerDay: draft.timeSavedPerDay } : {}),
+          ...(draft.timeSavedPerWeek ? { timeSavedPerWeek: draft.timeSavedPerWeek } : {}),
+          ...(draft.timeSavedPerMonth ? { timeSavedPerMonth: draft.timeSavedPerMonth } : {}),
+          ...(draft.timeSavedPeriod ? { timeSavedPeriod: draft.timeSavedPeriod } : {}),
+        };
+      });
     } catch (error) {
       if (error instanceof Error && /used all \d+ AI goal suggestions/.test(error.message)) {
         setAiGoalQuota({
@@ -268,21 +351,40 @@ export function EntryDialog({
           "annualEnergyKwh",
           "usage",
           "usageBasis",
+          "usageMode",
+          "usageDurationUnit",
           "usageFrequency",
           "usageTimesPerPeriod",
           "usageHoursPerUse",
+          "usageEnergyPerCycleKwh",
           "ratedPowerSource",
         ]) {
           delete next[key];
         }
       }
       delete next["presetId"];
-      if (result.category) next["category"] = result.category;
+      if (result.category) {
+        const priorCategory = current["category"] ?? "";
+        const nextCategory = cleanApplianceText(result.category, 80);
+        next["category"] = nextCategory;
+        if (
+          !changedModel &&
+          !next["power"]?.trim() &&
+          next["ratedPowerSource"] === "user-cleared" &&
+          nextCategory.toLowerCase() !== priorCategory.trim().toLowerCase()
+        ) {
+          delete next["ratedPowerSource"];
+        }
+      }
       if (result.manufacturer) next["manufacturer"] = result.manufacturer;
       if (result.model) next["model"] = result.model;
-      if (result.ratedPowerW !== null) {
-        next["power"] = String(result.ratedPowerW);
-        next["ratedPowerSource"] = result.ratedPowerSource;
+      const scannedPower = parseRatedPowerWatts(result.ratedPowerW);
+      if (scannedPower !== null) {
+        next["power"] = String(scannedPower);
+        next["ratedPowerSource"] =
+          result.ratedPowerSource === "energy-star-catalog"
+            ? "energy-star-catalog"
+            : "photo-analysis";
       }
       if (result.voltageV !== null) next["voltage"] = String(result.voltageV);
       next["annualEnergyKwh"] = annual === null ? "" : String(annual);
@@ -308,7 +410,7 @@ export function EntryDialog({
       next["catalogMatchedModel"] = result.catalogMatch?.matchedModel ?? "";
       next["catalogMatchType"] = result.catalogMatch?.matchType ?? "";
       next["catalogSourceUrl"] = result.catalogMatch?.sourceUrl ?? "";
-      return next;
+      return resolveRatedPowerFields(next);
     });
   }
 
@@ -319,9 +421,15 @@ export function EntryDialog({
       toast.error("Choose two different assets.");
       return;
     }
-    const savedFields = { ...fields };
+    let savedFields = { ...fields };
     if (kind === "appliance") {
-      Object.assign(savedFields, normalizeApplianceFields(savedFields));
+      savedFields = normalizeApplianceFields(savedFields);
+      const rawPower = savedFields["power"]?.trim() ?? "";
+      if (rawPower && parseRatedPowerWatts(rawPower) === null) {
+        toast.error(`Rated power must be between 0 and ${MAX_RATED_POWER_W} W.`);
+        return;
+      }
+      savedFields = resolveRatedPowerFields(savedFields);
     }
     delete savedFields["presetId"];
     if (kind === "appliance" && selectedPreset) savedFields["presetId"] = selectedPreset.id;
@@ -353,6 +461,8 @@ export function EntryDialog({
   }
 
   return (
+    <>
+    {!usageEditorOpen && (
     <Dialog
       open
       onOpenChange={(open) => {
@@ -523,18 +633,40 @@ export function EntryDialog({
                       required={field.required}
                       maxLength={kind === "appliance" && field.key === "category" ? 80 : undefined}
                       min={field.type === "number" ? (kind === "appliance" && field.key === "power" ? 0.01 : 0) : undefined}
-                      max={kind === "appliance" && field.key === "power" ? 30000 : undefined}
+                      max={kind === "appliance" && field.key === "power" ? MAX_RATED_POWER_W : undefined}
                       step={field.type === "number" ? "any" : undefined}
                       value={fields[field.key] ?? ""}
                       onChange={(e) => setFields((f) => {
-                        const value = kind === "appliance" && field.key === "category" ? cleanApplianceText(e.target.value, 80) : e.target.value;
+                        const value = kind === "appliance" && field.key === "category" ? cleanApplianceInput(e.target.value, 80) : e.target.value;
                         return kind === "appliance" && field.key === "power"
                           ? { ...f, power: value, ratedPowerSource: value.trim() ? "user-entry" : "user-cleared" }
-                          : { ...f, [field.key]: value, ...(kind === "appliance" && field.key === "category" && f.ratedPowerSource === "user-cleared" ? { ratedPowerSource: "" } : {}) };
+                          : {
+                              ...f,
+                              [field.key]: value,
+                              ...(kind === "appliance" &&
+                              field.key === "category" &&
+                              f["ratedPowerSource"] === "user-cleared" &&
+                              value.trim().toLowerCase() !== (f["category"] ?? "").trim().toLowerCase()
+                                ? { ratedPowerSource: "" }
+                                : {}),
+                            };
                       })}
                     />
                   )}
                 </label>
+                {kind === "appliance" && entry && field.key === "usage" && (
+                  <div className="col-span-full -mt-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setUsageEditorOpen(true)}
+                    >
+                      <Clock3 size={14} />
+                      Edit Monthly Consumption
+                    </Button>
+                  </div>
+                )}
                 {kind === "appliance" && field.key === "power" && fields["ratedPowerSource"] && (
                   <p className={`col-span-full -mt-2 text-xs ${fields["ratedPowerSource"] === "category-estimate" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
                     {fields["ratedPowerSource"] === "category-estimate"
@@ -552,50 +684,73 @@ export function EntryDialog({
               </Fragment>
             ))}
           </div>
-          {kind === "goal" && (fields["monthlyKwh"] || fields["monthlyCost"]) && (
-            <section className="space-y-3 rounded-md border border-border p-4">
-              <div>
-                <h3 className="text-sm font-medium">Estimated monthly savings</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Based on your saved appliance use and electricity rate. Review or edit these
-                  estimates.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="text-xs" htmlFor="goal-estimated-kwh">
-                  Estimated energy savings (kWh/month)
-                  <input
-                    id="goal-estimated-kwh"
-                    type="number"
-                    min="0"
-                    step="any"
-                    className="mt-2 w-full"
-                    value={fields["monthlyKwh"] ?? ""}
-                    onChange={(event) =>
-                      setFields((current) => ({ ...current, monthlyKwh: event.target.value }))
-                    }
-                  />
-                </label>
-                <label className="text-xs" htmlFor="goal-estimated-cost">
-                  Estimated cost savings ($/month)
-                  <input
-                    id="goal-estimated-cost"
-                    type="number"
-                    min="0"
-                    step="any"
-                    className="mt-2 w-full"
-                    value={fields["monthlyCost"] ?? ""}
-                    onChange={(event) =>
-                      setFields((current) => ({ ...current, monthlyCost: event.target.value }))
-                    }
-                  />
-                </label>
-              </div>
-              {fields["basis"] && (
-                <p className="text-[11px] leading-5 text-muted-foreground">{fields["basis"]}</p>
-              )}
-            </section>
-          )}
+          {kind === "goal" &&
+            (fields["monthlyKwh"] ||
+              fields["monthlyCost"] ||
+              fields["rationale"] ||
+              fields["basis"]) && (
+              <section className="space-y-3 rounded-md border border-border p-4">
+                <div>
+                  <h3 className="text-sm font-medium">
+                    {fields["monthlyKwh"] || fields["monthlyCost"]
+                      ? "Estimated savings & rationale"
+                      : "Why this goal was suggested"}
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {fields["monthlyKwh"] || fields["monthlyCost"]
+                      ? "Based on your saved appliance use and electricity rate. Review or edit these estimates."
+                      : "Based on your appliance details. Add usage patterns to calculate dollar savings."}
+                  </p>
+                </div>
+                {fields["rationale"] && (
+                  <p className="text-xs leading-5 text-foreground/90">{fields["rationale"]}</p>
+                )}
+                {(fields["monthlyKwh"] || fields["monthlyCost"]) && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="text-xs" htmlFor="goal-estimated-kwh">
+                      Estimated energy savings (kWh/month)
+                      <input
+                        id="goal-estimated-kwh"
+                        type="number"
+                        min="0"
+                        step="any"
+                        className="mt-2 w-full"
+                        value={fields["monthlyKwh"] ?? ""}
+                        onChange={(event) =>
+                          setFields((current) => ({ ...current, monthlyKwh: event.target.value }))
+                        }
+                      />
+                    </label>
+                    <label className="text-xs" htmlFor="goal-estimated-cost">
+                      Estimated cost savings ($/month)
+                      <input
+                        id="goal-estimated-cost"
+                        type="number"
+                        min="0"
+                        step="any"
+                        className="mt-2 w-full"
+                        value={fields["monthlyCost"] ?? ""}
+                        onChange={(event) => {
+                          const nextVal = event.target.value;
+                          const parsed = Number(nextVal);
+                          setFields((current) => ({
+                            ...current,
+                            monthlyCost: nextVal,
+                            annualCost:
+                              nextVal.trim() && Number.isFinite(parsed) && parsed >= 0
+                                ? String(Number((parsed * 12).toPrecision(10)))
+                                : "",
+                          }));
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
+                {fields["basis"] && (
+                  <p className="text-[11px] leading-5 text-muted-foreground">{fields["basis"]}</p>
+                )}
+              </section>
+            )}
           {kind === "appliance" && (
             <p className="-mt-3 text-[11px] leading-5 text-muted-foreground">
               Preset wattages are typical starting points, not measurements. After saving, GridWise
@@ -614,5 +769,25 @@ export function EntryDialog({
         </form>
       </DialogContent>
     </Dialog>
+    )}
+    {usageEditorOpen && usageSourceEntry && (
+      <ApplianceUsageCheckin
+        appliance={usageSourceEntry}
+        onClose={() => setUsageEditorOpen(false)}
+        onSaved={(saved) => {
+          setUsageSourceEntry(saved);
+          setFields((current) => {
+            const next = { ...current };
+            for (const key of USAGE_FIELD_KEYS) {
+              const value = saved.fields[key];
+              if (value === undefined) delete next[key];
+              else next[key] = value;
+            }
+            return next;
+          });
+        }}
+      />
+    )}
+    </>
   );
 }

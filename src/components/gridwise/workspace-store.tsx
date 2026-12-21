@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { usageReducer, type UsageAction, type UsageState } from "@/data/appliance-usage";
+import { resolveRatedPowerFields } from "@/data/appliance-rated-power";
 import {
   createWorkspaceState,
   normalizeApplianceFields,
@@ -22,22 +23,37 @@ import type { GoalSuggestionHistory } from "@/lib/goal-suggestion.functions";
 
 const APPLIANCES_KEY = "gridwise:appliances:v1";
 const GOALS_KEY = "gridwise:goals:v1";
+function stringApplianceFields(fields: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+}
+
 function readLocalAppliances(): WorkspaceEntry[] {
   try {
     const raw = window.localStorage.getItem(APPLIANCES_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (entry): entry is WorkspaceEntry =>
-        Boolean(entry) &&
-        typeof entry === "object" &&
-        entry.kind === "appliance" &&
-        typeof entry.id === "string" &&
-        typeof entry.name === "string" &&
-        Boolean(entry.fields) &&
-        typeof entry.fields === "object" &&
-        !Array.isArray(entry.fields),
-    ).map((entry) => ({ ...entry, fields: normalizeApplianceFields(entry.fields) }));
+    return parsed
+      .filter(
+        (entry): entry is WorkspaceEntry =>
+          Boolean(entry) &&
+          typeof entry === "object" &&
+          entry.kind === "appliance" &&
+          typeof entry.id === "string" &&
+          typeof entry.name === "string" &&
+          Boolean(entry.fields) &&
+          typeof entry.fields === "object" &&
+          !Array.isArray(entry.fields),
+      )
+      .map((entry) => ({
+        ...entry,
+        fields: resolveRatedPowerFields(
+          normalizeApplianceFields(stringApplianceFields(entry.fields)),
+        ),
+      }));
   } catch {
     return [];
   }
@@ -170,7 +186,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setApplianceSyncError("");
     try {
       const entries = readLocalAppliances();
-      const saved = { ...entry, name: entry.name.trim() };
+      const saved: WorkspaceEntry = {
+        ...entry,
+        name: entry.name.trim(),
+        fields: resolveRatedPowerFields(normalizeApplianceFields(entry.fields)),
+      };
       const updated = entries.some((candidate) => candidate.id === saved.id)
         ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
         : [...entries, saved];

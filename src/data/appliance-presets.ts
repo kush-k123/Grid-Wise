@@ -100,7 +100,12 @@ const appliancePresets: Record<string, AppliancePreset[]> = {
 };
 
 export function getAppliancePresets(category: string): AppliancePreset[] {
-  return appliancePresets[category] ?? [];
+  const normalized = category.trim().toLowerCase();
+  if (!normalized) return [];
+  const key = Object.keys(appliancePresets).find(
+    (candidate) => candidate.toLowerCase() === normalized,
+  );
+  return key ? (appliancePresets[key] ?? []) : [];
 }
 
 export function getAppliancePreset(category: string, id: string): AppliancePreset | undefined {

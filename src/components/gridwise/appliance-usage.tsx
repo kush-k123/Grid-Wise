@@ -9,6 +9,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { elapsedMs, energyKwh, formatDuration, ratedWatts } from "@/data/appliance-usage";
+import { isEstimatedRatedPower } from "@/data/appliance-rated-power";
+import { MAX_HOURS_PER_USE, runtimePartsToMs } from "@/data/appliance-usage-estimate";
 import { applianceRoom, type WorkspaceEntry } from "@/data/workspace";
 import { useWorkspace } from "./workspace-store";
 import { EntryDialog } from "./entry-dialog";
@@ -25,6 +27,7 @@ function ManualUsageDialog({
   const [selectedId, setSelectedId] = useState(appliance?.id ?? "");
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("30");
+  const [seconds, setSeconds] = useState("0");
   const [date, setDate] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -34,20 +37,14 @@ function ManualUsageDialog({
     (entry) => entry.id === selectedId && entry.kind === "appliance",
   );
   const watts = selected ? ratedWatts(selected) : null;
-  const durationMs = (Number(hours) * 60 + Number(minutes)) * 60_000;
+  const durationMs = runtimePartsToMs(Number(hours), Number(minutes), Number(seconds));
   function submit(event: FormEvent) {
     event.preventDefault();
     const recordedAt = new Date(`${date}T12:00:00`).getTime();
-    if (
-      !selected ||
-      watts === null ||
-      !Number.isFinite(durationMs) ||
-      durationMs <= 0 ||
-      Number(hours) < 0 ||
-      Number(minutes) < 0 ||
-      !Number.isFinite(recordedAt)
-    ) {
-      setError("Choose an appliance with rated power and enter a time greater than zero.");
+    if (!selected || watts === null || durationMs === null || !Number.isFinite(recordedAt)) {
+      setError(
+        `Choose an appliance with rated power and enter a valid runtime (hours 0–${MAX_HOURS_PER_USE}, minutes 0–59, seconds 0–59, greater than zero).`,
+      );
       return;
     }
     usageDispatch({
@@ -103,13 +100,14 @@ function ManualUsageDialog({
               onChange={(event) => setDate(event.target.value)}
             />
           </label>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-3">
             <label className="text-xs">
               Hours
               <input
                 className="w-full mt-2"
                 type="number"
                 min="0"
+                max={MAX_HOURS_PER_USE}
                 step="1"
                 required
                 value={hours}
@@ -129,11 +127,26 @@ function ManualUsageDialog({
                 onChange={(event) => setMinutes(event.target.value)}
               />
             </label>
+            <label className="text-xs">
+              Seconds
+              <input
+                className="w-full mt-2"
+                type="number"
+                min="0"
+                max="59"
+                step="1"
+                required
+                value={seconds}
+                onChange={(event) => setSeconds(event.target.value)}
+              />
+            </label>
           </div>
           <p className="text-xs text-muted-foreground">
             {watts === null
               ? "Rated power is needed. Add it or an information-sticker photo in My Appliances."
-              : `${watts} W · ${energyKwh(watts, Math.max(0, durationMs)).toFixed(4)} kWh estimated`}
+              : durationMs === null
+                ? "Enter a valid runtime greater than zero."
+                : `${watts} W${selected && isEstimatedRatedPower(selected.fields) ? " estimated" : ""} · ${formatDuration(durationMs)} · ${energyKwh(watts, durationMs).toFixed(4)} kWh estimated`}
           </p>
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -144,7 +157,7 @@ function ManualUsageDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={watts === null}>
+            <Button type="submit" disabled={watts === null || durationMs === null}>
               <Plus />
               Save time
             </Button>
@@ -217,7 +230,9 @@ export function ApplianceUsageTracker() {
                 <div className="min-w-0">
                   <h3 className="text-sm break-words">{appliance.name}</h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {watts === null ? "Rated power is needed for an energy estimate" : `${watts} W`}
+                    {watts === null
+                      ? "Rated power is needed for an energy estimate"
+                      : `${watts} W${isEstimatedRatedPower(appliance.fields) ? " estimated" : ""}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

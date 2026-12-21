@@ -6,6 +6,7 @@ import {
   validateBase64ImageContent,
   type ApplianceIdentification,
 } from "./appliance-scan-validation";
+import { parseRatedPowerWatts } from "@/data/appliance-rated-power";
 import { findCatalogMatch } from "./energystar-catalog";
 
 export type { ApplianceIdentification, CatalogMatch } from "./appliance-scan-validation";
@@ -181,6 +182,9 @@ export const identifyAppliance = createServerFn({ method: "POST" })
       // A catalog outage must not stop the user from reviewing the photo result.
     }
 
+    const catalogRatedPowerW = parseRatedPowerWatts(catalogMatch?.ratedPowerW);
+    const extractedRatedPowerW = parseRatedPowerWatts(extracted.ratedPowerW);
+
     return identificationSchema.parse({
       ...extracted,
       catalogMatch,
@@ -191,11 +195,11 @@ export const identifyAppliance = createServerFn({ method: "POST" })
           : extracted.annualEnergyKwh !== null
             ? "photo-analysis"
             : "unknown",
-      ratedPowerW: catalogMatch?.ratedPowerW ?? extracted.ratedPowerW,
+      ratedPowerW: catalogRatedPowerW ?? extractedRatedPowerW,
       ratedPowerSource:
-        catalogMatch && catalogMatch.ratedPowerW !== null
+        catalogRatedPowerW !== null
           ? "energy-star-catalog"
-          : extracted.ratedPowerW !== null
+          : extractedRatedPowerW !== null
             ? "photo-analysis"
             : "unknown",
       voltageV: catalogMatch?.voltageV ?? extracted.voltageV,

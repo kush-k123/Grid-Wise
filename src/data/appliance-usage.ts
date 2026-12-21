@@ -1,5 +1,5 @@
 import type { WorkspaceEntry } from "./workspace";
-import { categoryRatedPower } from "./appliance-rated-power";
+import { categoryRatedPower, parseRatedPowerWatts } from "./appliance-rated-power";
 
 export type ApplianceTimer = {
   applianceId: string;
@@ -34,9 +34,9 @@ export type UsageAction =
   | { type: "clear" };
 
 export function ratedWatts(appliance: WorkspaceEntry): number | null {
-  const value = Number(appliance.fields["power"]);
   if (appliance.kind !== "appliance") return null;
-  if (Number.isFinite(value) && value > 0) return value;
+  const value = parseRatedPowerWatts(appliance.fields["power"]);
+  if (value !== null) return value;
   if (appliance.fields["ratedPowerSource"] === "user-cleared") return null;
   return categoryRatedPower(appliance.fields["category"]);
 }

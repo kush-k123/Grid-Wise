@@ -2,8 +2,26 @@ import type { WorkspaceEntry } from "./workspace";
 import { ratedWatts } from "./appliance-usage";
 
 export type UsageFrequency = "daily" | "weekly" | "monthly";
+export type DurationUnit = "hours" | "minutes" | "seconds";
+export type UsageMode = "runtime" | "cycle";
 
 export const usageFrequencies: UsageFrequency[] = ["daily", "weekly", "monthly"];
+export const durationUnits: DurationUnit[] = ["hours", "minutes", "seconds"];
+export const usageModes: UsageMode[] = ["runtime", "cycle"];
+
+export const MAX_HOURS_PER_PERIOD: Record<UsageFrequency, number> = {
+  daily: 24,
+  weekly: 168,
+  monthly: 744,
+};
+export const MAX_USES_PER_PERIOD: Record<UsageFrequency, number> = {
+  daily: 1000,
+  weekly: 7000,
+  monthly: 31_000,
+};
+export const MAX_HOURS_PER_USE = 744;
+export const MAX_ENERGY_PER_CYCLE_KWH = 100;
+export const MAX_MONTHLY_USAGE_KWH = 50_000;
 
 const DAYS_PER_MONTH = 365 / 12;
 const WEEKS_PER_MONTH = 52 / 12;
@@ -12,6 +30,15 @@ export type UsagePattern = {
   frequency: UsageFrequency;
   timesPerPeriod: number;
   hoursPerUse: number;
+};
+
+export type UsageSchedule = {
+  mode: UsageMode;
+  frequency: UsageFrequency;
+  timesPerPeriod: number;
+  hoursPerUse: number | null;
+  energyPerCycleKwh: number | null;
+  durationUnit: DurationUnit;
 };
 
 export type ApplianceEnergy = {
@@ -24,9 +51,93 @@ export function isUsageFrequency(value: unknown): value is UsageFrequency {
   return value === "daily" || value === "weekly" || value === "monthly";
 }
 
+export function isDurationUnit(value: unknown): value is DurationUnit {
+  return value === "hours" || value === "minutes" || value === "seconds";
+}
+
+export function isUsageMode(value: unknown): value is UsageMode {
+  return value === "runtime" || value === "cycle";
+}
+
 export function positiveNumber(value: unknown): number | null {
+  if (typeof value === "string" && !value.trim()) return null;
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function roundClean(value: number): number {
+  return Number(value.toPrecision(10));
+}
+
+export function durationToHours(value: number, unit: DurationUnit): number | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const hours =
+    unit === "hours" ? value : unit === "minutes" ? value / 60 : value / 3600;
+  if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_HOURS_PER_USE) return null;
+  return roundClean(hours);
+}
+
+export function hoursToDuration(hours: number, unit: DurationUnit): number {
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  const converted =
+    unit === "hours" ? hours : unit === "minutes" ? hours * 60 : hours * 3600;
+  return roundClean(converted);
+}
+
+export function runtimePartsToMs(
+  hours: number,
+  minutes: number,
+  seconds: number,
+): number | null {
+  if (
+    !Number.isInteger(hours) ||
+    !Number.isInteger(minutes) ||
+    !Number.isInteger(seconds) ||
+    hours < 0 ||
+    hours > MAX_HOURS_PER_USE ||
+    minutes < 0 ||
+    minutes > 59 ||
+    seconds < 0 ||
+    seconds > 59
+  ) {
+    return null;
+  }
+  const totalSeconds = hours * 3600 + minutes * 60 + seconds;
+  return totalSeconds > 0 ? totalSeconds * 1000 : null;
+}
+
+export function formatRuntime(hours: number, unit: DurationUnit = "hours"): string {
+  const value = hoursToDuration(hours, unit);
+  if (value <= 0) return "";
+  const label = unit === "hours" ? "h" : unit === "minutes" ? "min" : "s";
+  return `${value} ${label}`;
+}
+
+export function isCycleBasedAppliance(input: {
+  name?: string;
+  fields?: Record<string, string>;
+}): boolean {
+  const category = input.fields?.["category"] ?? "";
+  const name = input.name ?? "";
+  const text = `${category} ${name}`
+    .trim()
+    .toLowerCase()
+    .replace(/[_/()-]+/g, " ")
+    .replace(/\s+/g, " ");
+  if (/\bhair dryer\b/.test(text)) return false;
+  return /\b(washing machine|clothes washer|washer|clothes dryer|tumble dryer|gas dryer|electric dryer|dryer|dishwasher)\b/.test(
+    text,
+  );
+}
+
+export function usageModeFromFields(
+  fields: Record<string, string>,
+  fallback: UsageMode = "runtime",
+): UsageMode {
+  const raw = fields["usageMode"];
+  if (isUsageMode(raw)) return raw;
+  if (positiveNumber(fields["usageEnergyPerCycleKwh"]) !== null) return "cycle";
+  return fallback;
 }
 
 export function usesPerMonth(frequency: UsageFrequency, timesPerPeriod: number): number {
@@ -51,6 +162,15 @@ export function monthlyEnergyKwh(
   return (watts * hoursPerUse * usesPerMonth(frequency, timesPerPeriod)) / 1000;
 }
 
+export function monthlyCycleEnergyKwh(
+  energyPerCycleKwh: number,
+  frequency: UsageFrequency,
+  cyclesPerPeriod: number,
+): number {
+  if (!Number.isFinite(energyPerCycleKwh) || energyPerCycleKwh <= 0) return 0;
+  return energyPerCycleKwh * usesPerMonth(frequency, cyclesPerPeriod);
+}
+
 export function formatKwh(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return "0";
   if (value >= 100) return value.toFixed(0);
@@ -65,6 +185,133 @@ export function usagePatternFromFields(fields: Record<string, string>): UsagePat
   const hoursPerUse = positiveNumber(fields["usageHoursPerUse"]);
   if (timesPerPeriod === null || hoursPerUse === null) return null;
   return { frequency, timesPerPeriod, hoursPerUse };
+}
+
+export function usageScheduleFromFields(fields: Record<string, string>): UsageSchedule | null {
+  const frequency = fields["usageFrequency"];
+  if (!isUsageFrequency(frequency)) return null;
+  const timesPerPeriod = positiveNumber(fields["usageTimesPerPeriod"]);
+  if (timesPerPeriod === null) return null;
+  const rawHours = positiveNumber(fields["usageHoursPerUse"]);
+  const rawCycleKwh = positiveNumber(fields["usageEnergyPerCycleKwh"]);
+  const mode = usageModeFromFields(fields, "runtime");
+  const durationUnit: DurationUnit = isDurationUnit(fields["usageDurationUnit"])
+    ? fields["usageDurationUnit"]
+    : "hours";
+  if (mode === "runtime" && rawHours === null) return null;
+  return {
+    mode,
+    frequency,
+    timesPerPeriod,
+    hoursPerUse: rawHours,
+    energyPerCycleKwh: mode === "cycle" ? rawCycleKwh : null,
+    durationUnit,
+  };
+}
+
+export function validateUsageFields(
+  fields: Record<string, string>,
+): Array<{ field: string; message: string }> {
+  const issues: Array<{ field: string; message: string }> = [];
+  const rawMode = fields["usageMode"]?.trim() ?? "";
+  const rawUnit = fields["usageDurationUnit"]?.trim() ?? "";
+  const rawFreq = fields["usageFrequency"]?.trim() ?? "";
+  const rawTimes = fields["usageTimesPerPeriod"]?.trim() ?? "";
+  const rawHours = fields["usageHoursPerUse"]?.trim() ?? "";
+  const rawCycleKwh = fields["usageEnergyPerCycleKwh"]?.trim() ?? "";
+  const rawUsage = fields["usage"]?.trim() ?? "";
+
+  if (rawMode && !isUsageMode(rawMode)) {
+    issues.push({ field: "usageMode", message: "Invalid usage mode" });
+  }
+  if (rawUnit && !isDurationUnit(rawUnit)) {
+    issues.push({ field: "usageDurationUnit", message: "Invalid duration unit" });
+  }
+  if (rawFreq && !isUsageFrequency(rawFreq)) {
+    issues.push({ field: "usageFrequency", message: "Invalid usage frequency" });
+  }
+
+  const freq = isUsageFrequency(rawFreq) ? rawFreq : null;
+  const mode = isUsageMode(rawMode) ? rawMode : rawCycleKwh ? "cycle" : "runtime";
+
+  if ((rawFreq && !rawTimes) || (!rawFreq && rawTimes)) {
+    issues.push({
+      field: rawFreq ? "usageTimesPerPeriod" : "usageFrequency",
+      message: "Usage frequency and count per period must both be provided",
+    });
+  }
+
+  const times = rawTimes ? positiveNumber(rawTimes) : null;
+  if (rawTimes) {
+    const maxUses = MAX_USES_PER_PERIOD[freq ?? "monthly"];
+    if (times === null || times > maxUses) {
+      issues.push({
+        field: "usageTimesPerPeriod",
+        message: `Use count must be between 0 and ${maxUses}`,
+      });
+    }
+  }
+
+  const hours = rawHours ? positiveNumber(rawHours) : null;
+  if (rawHours) {
+    if (hours === null || hours > MAX_HOURS_PER_USE) {
+      issues.push({
+        field: "usageHoursPerUse",
+        message: `Duration per use must be between 0 and ${MAX_HOURS_PER_USE} hours`,
+      });
+    }
+  }
+
+  if (freq && times !== null && hours !== null) {
+    const maxHours = MAX_HOURS_PER_PERIOD[freq];
+    if (times * hours > maxHours + 1e-6) {
+      issues.push({
+        field: "usageHoursPerUse",
+        message: `Total runtime cannot exceed ${maxHours} hours per ${freq === "daily" ? "day" : freq === "weekly" ? "week" : "month"}`,
+      });
+    }
+  }
+
+  const cycleKwh = rawCycleKwh ? positiveNumber(rawCycleKwh) : null;
+  if (rawCycleKwh) {
+    if (cycleKwh === null || cycleKwh > MAX_ENERGY_PER_CYCLE_KWH) {
+      issues.push({
+        field: "usageEnergyPerCycleKwh",
+        message: `Energy per cycle must be between 0 and ${MAX_ENERGY_PER_CYCLE_KWH} kWh`,
+      });
+    }
+    if (rawMode === "runtime") {
+      issues.push({
+        field: "usageEnergyPerCycleKwh",
+        message: "Energy per cycle is only valid for cycle-based usage",
+      });
+    }
+    if (rawHours) {
+      issues.push({
+        field: "usageEnergyPerCycleKwh",
+        message: "Provide either cycle duration or energy per cycle, not both",
+      });
+    }
+  }
+
+  if (mode === "runtime" && freq && times !== null && !rawHours) {
+    issues.push({
+      field: "usageHoursPerUse",
+      message: "Duration per use is required for runtime-based usage",
+    });
+  }
+
+  if (rawUsage) {
+    const usage = positiveNumber(rawUsage);
+    if (usage === null || usage > MAX_MONTHLY_USAGE_KWH) {
+      issues.push({
+        field: "usage",
+        message: `Monthly consumption must be between 0 and ${MAX_MONTHLY_USAGE_KWH} kWh`,
+      });
+    }
+  }
+
+  return issues;
 }
 
 export function usageFieldsFor(watts: number, pattern: UsagePattern): Record<string, string> {
@@ -84,29 +331,140 @@ export function usageFieldsFor(watts: number, pattern: UsagePattern): Record<str
   };
 }
 
+export function usageScheduleFieldsFor(
+  watts: number | null,
+  schedule: UsageSchedule,
+): Record<string, string> {
+  const monthlyCount = usesPerMonth(schedule.frequency, schedule.timesPerPeriod);
+  const periodWord =
+    schedule.frequency === "daily" ? "day" : schedule.frequency === "weekly" ? "week" : "month";
+  const countWord =
+    schedule.mode === "cycle"
+      ? schedule.timesPerPeriod === 1
+        ? "cycle"
+        : "cycles"
+      : schedule.timesPerPeriod === 1
+        ? "use"
+        : "uses";
+
+  if (schedule.mode === "cycle") {
+    const base: Record<string, string> = {
+      usageMode: "cycle",
+      usageFrequency: schedule.frequency,
+      usageTimesPerPeriod: String(schedule.timesPerPeriod),
+      usageHoursPerUse: "",
+      usageDurationUnit: "",
+      usageEnergyPerCycleKwh: "",
+    };
+
+    if (schedule.energyPerCycleKwh !== null && schedule.energyPerCycleKwh > 0) {
+      const kwh = monthlyCycleEnergyKwh(
+        schedule.energyPerCycleKwh,
+        schedule.frequency,
+        schedule.timesPerPeriod,
+      );
+      return {
+        ...base,
+        usageEnergyPerCycleKwh: String(roundClean(schedule.energyPerCycleKwh)),
+        usage: kwh > 0 ? kwh.toFixed(2) : "",
+        usageBasis: `Estimated from ${schedule.timesPerPeriod} ${countWord} per ${periodWord} (${monthlyCount.toFixed(1)}/month) at ${roundClean(schedule.energyPerCycleKwh)} kWh per cycle; not measured`,
+      };
+    }
+
+    if (schedule.hoursPerUse !== null && schedule.hoursPerUse > 0) {
+      const kwh =
+        watts !== null && watts > 0
+          ? monthlyEnergyKwh(watts, schedule.frequency, schedule.timesPerPeriod, schedule.hoursPerUse)
+          : 0;
+      const durationLabel =
+        schedule.durationUnit === "hours"
+          ? `${roundClean(schedule.hoursPerUse)} h`
+          : `${formatRuntime(schedule.hoursPerUse, schedule.durationUnit)} (${roundClean(schedule.hoursPerUse)} h)`;
+      return {
+        ...base,
+        usageHoursPerUse: String(roundClean(schedule.hoursPerUse)),
+        usageDurationUnit: schedule.durationUnit,
+        usage: kwh > 0 ? kwh.toFixed(2) : "",
+        usageBasis:
+          watts !== null && watts > 0
+            ? `Estimated from ${schedule.timesPerPeriod} ${countWord} per ${periodWord} (${monthlyCount.toFixed(1)}/month) at ${durationLabel} each; not measured`
+            : "Cycle schedule saved; add rated power to estimate monthly kWh",
+      };
+    }
+
+    return {
+      ...base,
+      usage: "",
+      usageBasis: `Cycle schedule saved (${schedule.timesPerPeriod} ${countWord} per ${periodWord}, ${monthlyCount.toFixed(1)}/month); add cycle duration or kWh per cycle to estimate monthly kWh`,
+    };
+  }
+
+  const normalizedHours = schedule.hoursPerUse ?? 0;
+  const kwh =
+    watts !== null && watts > 0 && normalizedHours > 0
+      ? monthlyEnergyKwh(watts, schedule.frequency, schedule.timesPerPeriod, normalizedHours)
+      : 0;
+  const durationLabel =
+    schedule.durationUnit === "hours"
+      ? `${roundClean(normalizedHours)} h`
+      : `${formatRuntime(normalizedHours, schedule.durationUnit)} (${roundClean(normalizedHours)} h)`;
+  return {
+    usageMode: "runtime",
+    usageFrequency: schedule.frequency,
+    usageTimesPerPeriod: String(schedule.timesPerPeriod),
+    usageHoursPerUse: normalizedHours > 0 ? String(roundClean(normalizedHours)) : "",
+    usageDurationUnit: schedule.durationUnit,
+    usageEnergyPerCycleKwh: "",
+    usage: kwh > 0 ? kwh.toFixed(2) : "",
+    usageBasis:
+      watts !== null && watts > 0
+        ? `Estimated from ${schedule.timesPerPeriod} ${countWord} per ${schedule.frequency} at ${durationLabel} each; not measured`
+        : "Usage pattern saved; add rated power to estimate monthly kWh",
+  };
+}
+
 /**
- * The one monthly kWh value the consumer views use. A stored value wins, then a
- * stored usage pattern, and anything else is treated as not set.
+ * The one monthly kWh value the consumer views use. A stored usage schedule
+ * wins over a cached total, and cycle schedules without duration or
+ * kWh-per-cycle data never fabricate an estimate.
  */
 export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | null {
   if (entry.kind !== "appliance") return null;
 
-  const pattern = usagePatternFromFields(entry.fields);
-  if (pattern) {
-    const watts = ratedWatts(entry);
-    if (watts === null) return null;
-    const kwh = monthlyEnergyKwh(
-      watts,
-      pattern.frequency,
-      pattern.timesPerPeriod,
-      pattern.hoursPerUse,
-    );
-    if (kwh <= 0) return null;
-    return {
-      kwh,
-      basis: usageFieldsFor(watts, pattern)["usageBasis"] ?? "",
-      source: "usage-pattern",
-    };
+  const schedule = usageScheduleFromFields(entry.fields);
+  if (schedule) {
+    if (schedule.mode === "cycle" && schedule.energyPerCycleKwh !== null) {
+      const kwh = monthlyCycleEnergyKwh(
+        schedule.energyPerCycleKwh,
+        schedule.frequency,
+        schedule.timesPerPeriod,
+      );
+      if (kwh <= 0) return null;
+      return {
+        kwh,
+        basis: usageScheduleFieldsFor(null, schedule)["usageBasis"] ?? "",
+        source: "usage-pattern",
+      };
+    }
+
+    if (schedule.hoursPerUse !== null && schedule.hoursPerUse > 0) {
+      const watts = ratedWatts(entry);
+      if (watts === null) return null;
+      const kwh = monthlyEnergyKwh(
+        watts,
+        schedule.frequency,
+        schedule.timesPerPeriod,
+        schedule.hoursPerUse,
+      );
+      if (kwh <= 0) return null;
+      return {
+        kwh,
+        basis: usageScheduleFieldsFor(watts, schedule)["usageBasis"] ?? "",
+        source: "usage-pattern",
+      };
+    }
+
+    return null;
   }
 
   const stored = positiveNumber(entry.fields["usage"]);
@@ -161,7 +519,7 @@ export function totalMonthlyKwh(entries: WorkspaceEntry[]): number {
 export function applianceNeedsUsage(entry: WorkspaceEntry): boolean {
   if (entry.kind !== "appliance") return false;
   const energy = applianceMonthlyKwh(entry);
-  if (usagePatternFromFields(entry.fields)) return false;
+  if (usageScheduleFromFields(entry.fields)) return false;
   return (
     energy === null || energy.source === "catalog-estimate" || energy.source === "model-estimate"
   );
