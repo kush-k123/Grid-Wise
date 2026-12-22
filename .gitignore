@@ -34,3 +34,4 @@ dist-ssr
 *.continueignore
 .env
 .env.local
+ui-mockups/

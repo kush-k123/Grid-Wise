@@ -173,6 +173,7 @@ export function selectCatalogRow(
 async function fetchCatalogRows(
   catalog: CatalogDataset,
   where: string,
+  signal?: AbortSignal,
 ): Promise<CatalogRow[] | null> {
   const params = new URLSearchParams({
     $where: where,
@@ -187,7 +188,11 @@ async function fetchCatalogRows(
   });
   const response = await fetch(
     `https://data.energystar.gov/resource/${catalog.id}.json?${params.toString()}`,
-    { signal: AbortSignal.timeout(8_000) },
+    {
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(8_000)])
+        : AbortSignal.timeout(8_000),
+    },
   );
   if (!response.ok) return null;
   return z.array(z.record(z.string(), z.unknown())).parse(await response.json()) as CatalogRow[];
@@ -197,6 +202,7 @@ export async function findCatalogMatch(
   category: string | null,
   manufacturer: string | null,
   model: string | null,
+  signal?: AbortSignal,
 ): Promise<CatalogMatch | null> {
   if (!category || !manufacturer?.trim() || !model?.trim()) return null;
   if (model.trim().length > MAX_MODEL_LENGTH) return null;
@@ -207,10 +213,14 @@ export async function findCatalogMatch(
 
   // Try the exact brand first. Catalog brands often carry a suffix such as
   // "Electronics", so a contains match is a safe second chance for the same model.
-  const exactRows = await fetchCatalogRows(catalog, `upper(brand_name)='${brand}'`);
+  const exactRows = await fetchCatalogRows(catalog, `upper(brand_name)='${brand}'`, signal);
   let match = exactRows ? selectCatalogRow(exactRows, model) : null;
   if (!match) {
-    const broaderRows = await fetchCatalogRows(catalog, `upper(brand_name) like '%${brand}%'`);
+    const broaderRows = await fetchCatalogRows(
+      catalog,
+      `upper(brand_name) like '%${brand}%'`,
+      signal,
+    );
     match = broaderRows ? selectCatalogRow(broaderRows, model) : null;
   }
   if (!match) return null;

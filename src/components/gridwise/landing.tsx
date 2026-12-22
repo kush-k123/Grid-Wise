@@ -118,8 +118,8 @@ export function Landing() {
             <a className="gw-nav-link" href="#install">
               Install
             </a>
-            <Link className="gw-nav-link gw-nav-signin" to="/auth">
-              Sign In
+            <Link className="gw-nav-link gw-nav-signin" to="/judges">
+              For Judges
             </Link>
           </div>
         </nav>
