@@ -117,30 +117,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-function categoryColor(category: string): string {
-  const normalized = category.trim().toLowerCase() || "uncategorized";
-  let hash = 2166136261;
-  for (let index = 0; index < normalized.length; index += 1) {
-    hash ^= normalized.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  const categoryPalette = [
-    "#60A5FA",
-    "#5EEAD4",
-    "#E879F9",
-    "#D4D4D8",
-    "#34D399",
-    "#A78BFA",
-    "#FBBF24",
-    "#FB7185",
-    "#38BDF8",
-    "#E11D48",
-    "#6366F1",
-    "#A16207",
-  ];
-  return categoryPalette[(hash >>> 0) % categoryPalette.length] ?? categoryPalette[0]!;
-}
-
 function applianceBreakdownColors(applianceIds: string[]): Map<string, string> {
   return new Map(Object.entries(getPersistentApplianceColors(applianceIds)));
 }
@@ -172,7 +148,7 @@ export function ConsumerOverview() {
   const [add, setAdd] = useState(false);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [chartOpen, setChartOpen] = useState(false);
-  const [selectedType, setSelectedType] = useState<string | null>(null);
+  const [selectedApplianceId, setSelectedApplianceId] = useState<string | null>(null);
   const [todayLabel, setTodayLabel] = useState("");
   useEffect(() => {
     setTodayLabel(
@@ -197,38 +173,116 @@ export function ConsumerOverview() {
   }));
   const missing = appliances.length - estimated.length;
   const total = totalMonthlyKwh(appliances);
-  const groups = useMemo(() => {
-    const totals = new Map<string, number>();
-    const applianceNames = new Map<string, string[]>();
-    for (const appliance of appliances) {
-      const energy = applianceMonthlyKwh(appliance);
-      if (!energy) continue;
-      const type = appliance.fields["category"]?.trim() || "Uncategorized";
-      totals.set(type, (totals.get(type) ?? 0) + energy.kwh);
-      const names = applianceNames.get(type) ?? [];
-      const applianceName = appliance.name.trim() || type;
-      if (!names.includes(applianceName)) names.push(applianceName);
-      applianceNames.set(type, names);
-    }
-    return [...totals.entries()].map(([name, kwh]) => ({
-      name,
-      kwh,
-      applianceNames: applianceNames.get(name) ?? [name],
-    }));
-  }, [appliances]);
-  const groupColors = useMemo(
-    () => new Map(groups.map((group) => [group.name, categoryColor(group.name)])),
-    [groups],
-  );
-  const currentType =
-    selectedType && groups.some((group) => group.name === selectedType)
-      ? selectedType
-      : (groups[0]?.name ?? null);
-  const selected = groups.find((group) => group.name === currentType);
+  const selected =
+    applianceSlices.find((appliance) => appliance.id === selectedApplianceId) ?? applianceSlices[0];
   const displayAppliances = appliances.slice(0, 5);
   const goals = state.entries.filter((entry) => entry.kind === "goal");
   const rate = electricityRateDetails(state.entries);
   const monthlyCostEstimate = rate.rate > 0 ? total * rate.rate : null;
+  const chartDialog = (
+      <Dialog open={chartOpen} onOpenChange={setChartOpen}>
+        <DialogContent
+          className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}${mobileStandalone ? " mobile-consumer-dialog left-0 top-0 translate-x-0 translate-y-0" : ""}`}
+        >
+          <DialogHeader>
+            <DialogTitle>Energy by appliance</DialogTitle>
+            <DialogDescription>
+              Estimated monthly use by individual appliance. Select a slice or appliance to view its
+              share.
+            </DialogDescription>
+          </DialogHeader>
+          {applianceSlices.length === 0 ? (
+            <p className="py-8 text-sm text-muted-foreground">
+              No usable monthly energy estimates are available.
+            </p>
+          ) : (
+            <div className="energy-chart-layout grid min-w-0 gap-5 md:grid-cols-[minmax(250px,0.9fr)_minmax(0,1.1fr)] md:items-center">
+              <div className="expanded-chart-wrap">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={applianceSlices}
+                      dataKey="kwh"
+                      nameKey="name"
+                      innerRadius="48%"
+                      outerRadius="75%"
+                      paddingAngle={2}
+                      stroke="none"
+                      isAnimationActive={false}
+                      onClick={(data) => setSelectedApplianceId(String(data.id))}
+                    >
+                      {applianceSlices.map((appliance) => (
+                        <Cell
+                          key={appliance.id}
+                          fill={
+                            appliance.id === selected?.id
+                              ? (overviewApplianceColors.get(appliance.id) ?? APPLIANCE_COLOR_PALETTE[0])
+                              : "#34363E"
+                          }
+                          className="cursor-pointer"
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="donut-center">
+                  <strong>{formatKwh(total)}</strong>
+                  <span>estimated kWh/mo</span>
+                </div>
+              </div>
+              <div className="min-w-0">
+                <p className="mb-3 text-xs text-muted-foreground">Choose an appliance</p>
+                <div className="space-y-2">
+                  {applianceSlices.map((appliance) => {
+                    const share = sharePercent(appliance.kwh, total);
+                    const active = appliance.id === selected?.id;
+                    return (
+                      <button
+                        key={appliance.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedApplianceId(appliance.id)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-accent" : "border-border hover:bg-muted"}`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm">{appliance.name}</span>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {formatKwh(appliance.kwh)} kWh · {share.toFixed(1)}%
+                          </span>
+                        </span>
+                        <i
+                          className="h-3 w-3 shrink-0 rounded-full"
+                          style={{
+                            background:
+                              active
+                                ? (overviewApplianceColors.get(appliance.id) ?? APPLIANCE_COLOR_PALETTE[0])
+                                : "#34363E",
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                {selected && (
+                  <div className="mt-4 rounded-md bg-muted/50 p-4" aria-live="polite">
+                    <p className="text-xs text-muted-foreground">Selected appliance</p>
+                    <p className="mt-1 break-words text-base font-medium">{selected.name}</p>
+                    <p className="mt-3 text-sm">
+                      {formatKwh(selected.kwh)} kWh/month ·{" "}
+                      {sharePercent(selected.kwh, total).toFixed(1)}% of total estimated use
+                    </p>
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      Estimate based on saved appliance usage data
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+  );
   if (mobileStandalone) {
     if (appliancesLoading) {
       return (
@@ -285,9 +339,17 @@ export function ConsumerOverview() {
                 <h2>Where it goes</h2>
                 <p>Estimated monthly appliance use</p>
               </div>
-              <Zap size={18} />
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-11 shrink-0"
+                disabled={applianceSlices.length === 0}
+                onClick={() => setChartOpen(true)}
+              >
+                Expand chart
+              </Button>
             </div>
-            {groups.length ? (
+            {applianceSlices.length ? (
               <>
                 <div className="mobile-donut-row">
                   <div className="overview-chart-wrap">
@@ -384,6 +446,7 @@ export function ConsumerOverview() {
           />
         )}
         {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
+        {chartDialog}
       </AppShell>
     );
   }
@@ -504,13 +567,13 @@ export function ConsumerOverview() {
                   size="sm"
                   variant="outline"
                   onClick={() => setChartOpen(true)}
-                  disabled={groups.length === 0}
+                  disabled={applianceSlices.length === 0}
                 >
                   Expand chart
                 </Button>
               }
             />
-            {groups.length === 0 ? (
+            {applianceSlices.length === 0 ? (
               <p className="border-y border-dashed border-border py-8 text-sm text-muted-foreground">
                 {appliances.length
                   ? "No usable monthly estimates yet."
@@ -647,107 +710,7 @@ export function ConsumerOverview() {
         />
       )}
       {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
-      <Dialog open={chartOpen} onOpenChange={setChartOpen}>
-        <DialogContent
-          className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}${mobileStandalone ? " mobile-consumer-dialog" : ""}`}
-        >
-          <DialogHeader>
-            <DialogTitle>Energy by appliance</DialogTitle>
-            <DialogDescription>
-              Estimated monthly use grouped by appliance type. Select a chart slice or type to view
-              its share.
-            </DialogDescription>
-          </DialogHeader>
-          {groups.length === 0 ? (
-            <p className="py-8 text-sm text-muted-foreground">
-              No usable monthly energy estimates are available.
-            </p>
-          ) : (
-            <div className="grid min-w-0 gap-5 md:grid-cols-[minmax(250px,0.9fr)_minmax(0,1.1fr)] md:items-center">
-              <div className="expanded-chart-wrap">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={groups}
-                      dataKey="kwh"
-                      nameKey="name"
-                      innerRadius="48%"
-                      outerRadius="75%"
-                      paddingAngle={2}
-                      stroke="none"
-                      isAnimationActive={false}
-                      onClick={(data) => setSelectedType(String(data.name))}
-                    >
-                      {groups.map((group) => (
-                        <Cell
-                          key={group.name}
-                          fill={
-                            group.name === currentType
-                              ? (groupColors.get(group.name) ?? APPLIANCE_COLOR_PALETTE[0])
-                              : "#9CA3AF"
-                          }
-                          className="cursor-pointer"
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="donut-center">
-                  <strong>{formatKwh(total)}</strong>
-                  <span>estimated kWh/mo</span>
-                </div>
-              </div>
-              <div className="min-w-0">
-                <p className="mb-3 text-xs text-muted-foreground">Choose an appliance type</p>
-                <div className="space-y-2">
-                  {groups.map((group) => {
-                    const share = sharePercent(group.kwh, total);
-                    const active = group.name === currentType;
-                    return (
-                      <button
-                        key={group.name}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setSelectedType(group.name)}
-                        className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-accent" : "border-border hover:bg-muted"}`}
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm">{group.name}</span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
-                            {formatKwh(group.kwh)} kWh · {share.toFixed(1)}%
-                          </span>
-                        </span>
-                        <i
-                          className="h-3 w-3 shrink-0 rounded-full"
-                          style={{
-                            background: active
-                              ? (groupColors.get(group.name) ?? APPLIANCE_COLOR_PALETTE[0])
-                              : "#9CA3AF",
-                          }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-                {selected && (
-                  <div className="mt-4 rounded-md bg-muted/50 p-4" aria-live="polite">
-                    <p className="text-xs text-muted-foreground">Selected appliance type</p>
-                    <p className="mt-1 break-words text-base font-medium">{selected.name}</p>
-                    <p className="mt-3 text-sm">
-                      {formatKwh(selected.kwh)} kWh/month ·{" "}
-                      {sharePercent(selected.kwh, total).toFixed(1)}% of total estimated use
-                    </p>
-                    <p className="mt-2 text-[10px] text-muted-foreground">
-                      Estimate based on saved appliance usage data
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {chartDialog}
     </AppShell>
   );
 }

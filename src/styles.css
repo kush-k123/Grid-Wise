@@ -2023,6 +2023,50 @@ body:has(.mobile-consumer-shell) {
   }
 }
 
+/* Give the installed app's chart its own scrollable, full-screen surface. */
+.energy-chart-dialog.mobile-consumer-dialog {
+  position: fixed;
+  top: 0 !important;
+  left: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: 100;
+  display: block;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: none !important;
+  height: 100dvh;
+  max-height: 100dvh !important;
+  margin: 0;
+  padding: calc(20px + env(safe-area-inset-top)) 20px
+    calc(20px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  transform: none !important;
+  translate: none !important;
+  animation: none !important;
+  border-radius: 0;
+}
+.energy-chart-dialog.mobile-consumer-dialog > :first-child {
+  padding-right: 36px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+.energy-chart-dialog.mobile-consumer-dialog > button:last-child {
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.energy-chart-dialog.mobile-consumer-dialog .energy-chart-layout {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+.energy-chart-dialog.mobile-consumer-dialog .expanded-chart-wrap {
+  height: clamp(220px, 72vw, 340px);
+}
+
 .consumer-website-header {
   display: none;
 }
