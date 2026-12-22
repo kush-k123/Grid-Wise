@@ -729,7 +729,7 @@ export function EntryDialog({
                 {kind === "appliance" && field.key === "power" && fields["ratedPowerSource"] && (
                   <p className={`col-span-full -mt-2 text-xs ${fields["ratedPowerSource"] === "category-estimate" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
                     {fields["ratedPowerSource"] === "category-estimate"
-                      ? `${fields["power"]} W is an approximate category estimate. Edit or clear it; it is not measured.`
+                      ? `${fields["power"]} W is an approximate category estimate. Edit or clear it if you like; it is not measured.`
                       : ratedPowerSourceLabel(fields["ratedPowerSource"])}
                   </p>
                 )}

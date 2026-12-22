@@ -74,6 +74,24 @@ export function Landing() {
           <span>LOAD, OUTAGES & RENEWABLES</span>
         </div>
       </section>
+      <section className="install-guide" aria-label="Install GridWise">
+        <details>
+          <summary>Install GridWise on your phone</summary>
+          <div className="install-guide-options">
+            <div>
+              <h2>iPhone</h2>
+              <p>Open GridWise in Safari, tap Share, then choose “Add to Home Screen.”</p>
+            </div>
+            <div>
+              <h2>Android</h2>
+              <p>
+                Open GridWise in Chrome and choose “Install app” from the install prompt or browser
+                menu.
+              </p>
+            </div>
+          </div>
+        </details>
+      </section>
     </main>
   );
 }
