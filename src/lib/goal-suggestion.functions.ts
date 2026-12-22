@@ -63,8 +63,7 @@ const applianceFieldsSchema = z
     for (const key of ALLOWED_APPLIANCE_FIELD_KEYS) {
       const value = fields[key];
       if (typeof value === "string" && value.trim()) {
-        allowed[key] =
-          key === "usageHistory" ? value.trim() : sanitizeGoalText(value, 200);
+        allowed[key] = key === "usageHistory" ? value.trim() : sanitizeGoalText(value, 200);
       }
     }
     return allowed;
@@ -460,7 +459,19 @@ function actionMatchesEstimateLever(text: string, estimate: SavingsSuggestion): 
   return PLANNING_LEVER_PATTERN.test(text);
 }
 
-const APPLIANCE_NAME_STOPWORDS = new Set(["the", "and", "for", "with", "my", "a", "an", "of", "in", "on", "to"]);
+const APPLIANCE_NAME_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "my",
+  "a",
+  "an",
+  "of",
+  "in",
+  "on",
+  "to",
+]);
 
 function mentionsAppliance(text: string, applianceName: string | undefined): boolean {
   if (!applianceName?.trim()) return true;
@@ -833,7 +844,9 @@ async function createGoalDraft(
       if (aCovered !== bCovered) return aCovered - bCovered;
       const kwhDiff = (b.energy?.kwh ?? 0) - (a.energy?.kwh ?? 0);
       if (kwhDiff !== 0) return kwhDiff;
-      return (b.assumption?.averageWatts ?? b.watts ?? 0) - (a.assumption?.averageWatts ?? a.watts ?? 0);
+      return (
+        (b.assumption?.averageWatts ?? b.watts ?? 0) - (a.assumption?.averageWatts ?? a.watts ?? 0)
+      );
     })
     .map(
       ({
@@ -847,7 +860,9 @@ async function createGoalDraft(
         hasRecentSuggestion,
       }) => {
         const schedule = usageScheduleFromFields(appliance.fields);
-        const monthlyUses = schedule ? usesPerMonth(schedule.frequency, schedule.timesPerPeriod) : null;
+        const monthlyUses = schedule
+          ? usesPerMonth(schedule.frequency, schedule.timesPerPeriod)
+          : null;
         const room = sanitizeGoalText(applianceRoom(appliance.fields), 40);
         return {
           id: appliance.id,
@@ -963,7 +978,9 @@ async function createGoalDraft(
     result,
     history,
     targetAppliance?.name,
-    selectedCandidate ? { title: selectedCandidate.title, description: selectedCandidate.detail } : undefined,
+    selectedCandidate
+      ? { title: selectedCandidate.title, description: selectedCandidate.detail }
+      : undefined,
   );
   if (duplicate) {
     console.info("[Goal AI] Duplicate suggestion rejected", {
@@ -1050,9 +1067,7 @@ async function createGoalDraft(
       difficulty: estimate.difficulty,
       effort: estimate.effort,
       impact: estimate.impact,
-      rationale: aiRationaleSafe
-        ? result.rationale
-        : sanitizeGoalText(estimate.rationale, 500),
+      rationale: aiRationaleSafe ? result.rationale : sanitizeGoalText(estimate.rationale, 500),
       monthlyKwh: estimate.monthlyKwhSaved,
       monthlyCost: estimate.monthlyCostSaved,
       annualCost: estimate.annualCostSaved,
@@ -1183,10 +1198,7 @@ function buildMissingEstimateBasis(
   if (wattsDesc && !energy) {
     return `No quantified savings estimate yet—${wattsDesc} is saved; add a household usage pattern (or monthly kWh) to calculate kWh and dollar savings.`;
   }
-  if (
-    wattsDesc &&
-    (energy?.source === "catalog-estimate" || energy?.source === "model-estimate")
-  ) {
+  if (wattsDesc && (energy?.source === "catalog-estimate" || energy?.source === "model-estimate")) {
     return `No quantified savings estimate yet—${wattsDesc} and a catalog/label estimate are saved, but household usage is needed to calculate kWh and dollar savings.`;
   }
   if (wattsDesc && energy) {

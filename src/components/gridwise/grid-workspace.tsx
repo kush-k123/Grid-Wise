@@ -271,7 +271,8 @@ export function EngineeringWorkspace({
                 </div>
               ))}
               <p className="text-[10px] leading-6 text-muted-foreground mt-6">
-                No live measurements or electrical calculations.
+                No live measurements. Electrical values are calculated with a lossless DC
+                approximation from your own entries; defaults are assumptions.
               </p>
             </div>
             <div className="analysis-block">
@@ -313,11 +314,8 @@ export function EngineeringWorkspace({
       )}
       {type === "power-flow" && (
         <div className="page-content">
-          <EmptyState
-            icon={Gauge}
-            title="No power-flow results"
-            description="Power-flow calculations aren’t connected. No sample results are shown."
-          />
+          <GridBalancePanel />
+          <GridFlowPanel />
         </div>
       )}
       {dialog && (
@@ -434,7 +432,7 @@ export function ScenarioPage() {
           kind="scenario"
           icon={Gauge}
           title="Your scenarios"
-          description="Simulation calculations aren’t connected. No sample results are shown."
+          description="Scenarios change loads, generation, storage or lines in the lossless DC calculation; compare them in the Assets and Power flow panels."
         />
       </div>
     </AppShell>

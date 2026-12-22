@@ -43,10 +43,7 @@ import {
   ratedPowerSourceLabel,
 } from "@/data/appliance-rated-power";
 import { operatingAssumption } from "@/data/appliance-assumptions";
-import {
-  compareApplianceUsage,
-  MAX_USAGE_HISTORY_CHARS,
-} from "@/data/appliance-usage-history";
+import { compareApplianceUsage, MAX_USAGE_HISTORY_CHARS } from "@/data/appliance-usage-history";
 import {
   applianceMonthlyKwh,
   applianceNeedsUsage,
@@ -129,8 +126,7 @@ const applianceBreakdownPalette = [
 function applianceBreakdownColors(applianceIds: string[]): Map<string, string> {
   const colors = new Map<string, string>();
   [...new Set(applianceIds)].sort().forEach((id, index) => {
-    const color =
-      applianceBreakdownPalette[index] ?? `hsl(${(index * 137.508) % 360} 68% 52%)`;
+    const color = applianceBreakdownPalette[index] ?? `hsl(${(index * 137.508) % 360} 68% 52%)`;
     colors.set(id, color);
   });
   return colors;
@@ -348,7 +344,9 @@ export function ConsumerOverview({ onReplayOnboarding }: { onReplayOnboarding?: 
                       <span className="flex min-w-0 items-center gap-2">
                         <i
                           className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ background: groupColors.get(group.name) ?? applianceBreakdownPalette[0] }}
+                          style={{
+                            background: groupColors.get(group.name) ?? applianceBreakdownPalette[0],
+                          }}
                         />
                         <span className="truncate">{group.applianceNames.join(", ")}</span>
                       </span>
@@ -436,7 +434,9 @@ export function ConsumerOverview({ onReplayOnboarding }: { onReplayOnboarding?: 
       )}
       {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
       <Dialog open={chartOpen} onOpenChange={setChartOpen}>
-        <DialogContent className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}`}>
+        <DialogContent
+          className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}`}
+        >
           <DialogHeader>
             <DialogTitle>Energy by appliance</DialogTitle>
             <DialogDescription>
@@ -467,7 +467,11 @@ export function ConsumerOverview({ onReplayOnboarding }: { onReplayOnboarding?: 
                       {groups.map((group) => (
                         <Cell
                           key={group.name}
-                          fill={group.name === currentType ? groupColors.get(group.name) ?? applianceBreakdownPalette[0] : "#9CA3AF"}
+                          fill={
+                            group.name === currentType
+                              ? (groupColors.get(group.name) ?? applianceBreakdownPalette[0])
+                              : "#9CA3AF"
+                          }
                           className="cursor-pointer"
                         />
                       ))}
@@ -502,7 +506,11 @@ export function ConsumerOverview({ onReplayOnboarding }: { onReplayOnboarding?: 
                         </span>
                         <i
                           className="h-3 w-3 shrink-0 rounded-full"
-                          style={{ background: active ? groupColors.get(group.name) ?? applianceBreakdownPalette[0] : "#9CA3AF" }}
+                          style={{
+                            background: active
+                              ? (groupColors.get(group.name) ?? applianceBreakdownPalette[0])
+                              : "#9CA3AF",
+                          }}
                         />
                       </button>
                     );
@@ -828,7 +836,10 @@ export function BreakdownPage() {
                           {rows.map((row) => (
                             <Cell
                               key={row.appliance.id}
-                              fill={applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0]}
+                              fill={
+                                applianceColors.get(row.appliance.id) ??
+                                applianceBreakdownPalette[0]
+                              }
                             />
                           ))}
                         </Pie>
@@ -851,7 +862,8 @@ export function BreakdownPage() {
                   <div className="space-y-4">
                     {rows.map((row) => {
                       const share = sharePercent(row.energy.kwh, total);
-                      const color = applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0];
+                      const color =
+                        applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0];
                       return (
                         <div key={row.appliance.id}>
                           <div className="flex items-center justify-between gap-3 text-xs">
@@ -1168,9 +1180,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                       </p>
                       <div className="saving-bottom flex-wrap items-start gap-4">
                         <div className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium">
-                            Estimated savings
-                          </span>
+                          <span className="block text-xs font-medium">Estimated savings</span>
                           <span className="mt-1 block text-sm font-medium tabular-nums">
                             {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
                             {formatSavingsCost(suggestion.annualCostSaved)}/yr
@@ -1345,7 +1355,9 @@ function GoalCard({
             {effort ? (
               <span className={effort === "Low" ? "badge good" : "badge"}>{effort} effort</span>
             ) : (
-              goal.fields["difficulty"] && <span className="badge">{goal.fields["difficulty"]}</span>
+              goal.fields["difficulty"] && (
+                <span className="badge">{goal.fields["difficulty"]}</span>
+              )
             )}
           </div>
           {goal.fields["applianceName"] && (

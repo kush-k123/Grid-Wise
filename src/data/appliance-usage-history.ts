@@ -199,8 +199,7 @@ export function snapshotForEntry(
   const energy = applianceMonthlyKwh(asEntry);
   const assumption = operatingAssumption(asEntry);
   const schedule = usageScheduleFromFields(entry.fields);
-  const usesCycleEnergy =
-    schedule?.mode === "cycle" && schedule.energyPerCycleKwh !== null;
+  const usesCycleEnergy = schedule?.mode === "cycle" && schedule.energyPerCycleKwh !== null;
   return {
     recordedAt,
     kwh: energy?.kwh ?? null,
@@ -252,8 +251,7 @@ export function recordApplianceUsageChange(
     }
   } else {
     const storedAt = Number(previous.fields["usageUpdatedAt"]);
-    const previousAt =
-      Number.isFinite(storedAt) && storedAt > 0 ? storedAt : Math.max(0, now - 1);
+    const previousAt = Number.isFinite(storedAt) && storedAt > 0 ? storedAt : Math.max(0, now - 1);
     const previousSnapshot = snapshotForEntry(previous, previousAt);
     if (!sameSnapshotContent(previousSnapshot, current)) {
       if (
@@ -271,7 +269,9 @@ export function recordApplianceUsageChange(
   const serialized = serializeHistory(history);
   if (serialized.history.length > 0) {
     fields["usageHistory"] = serialized.json;
-    fields["usageUpdatedAt"] = String(serialized.history[serialized.history.length - 1]!.recordedAt);
+    fields["usageUpdatedAt"] = String(
+      serialized.history[serialized.history.length - 1]!.recordedAt,
+    );
   } else {
     delete fields["usageHistory"];
     delete fields["usageUpdatedAt"];
@@ -329,8 +329,7 @@ export function compareApplianceUsage(entry: WorkspaceEntry): UsageComparison {
     .find((snapshot) => snapshot.kwh !== null && !sameSnapshotContent(snapshot, current));
   const currentKwh = current.kwh;
   const previousKwh = previous?.kwh ?? null;
-  const deltaKwh =
-    currentKwh !== null && previousKwh !== null ? currentKwh - previousKwh : null;
+  const deltaKwh = currentKwh !== null && previousKwh !== null ? currentKwh - previousKwh : null;
   const deltaPercent =
     deltaKwh !== null && previousKwh !== null && previousKwh > 0
       ? (deltaKwh / previousKwh) * 100

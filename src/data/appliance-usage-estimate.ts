@@ -80,24 +80,18 @@ function roundClean(value: number): number {
 
 export function durationToHours(value: number, unit: DurationUnit): number | null {
   if (!Number.isFinite(value) || value <= 0) return null;
-  const hours =
-    unit === "hours" ? value : unit === "minutes" ? value / 60 : value / 3600;
+  const hours = unit === "hours" ? value : unit === "minutes" ? value / 60 : value / 3600;
   if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_HOURS_PER_USE) return null;
   return roundClean(hours);
 }
 
 export function hoursToDuration(hours: number, unit: DurationUnit): number {
   if (!Number.isFinite(hours) || hours <= 0) return 0;
-  const converted =
-    unit === "hours" ? hours : unit === "minutes" ? hours * 60 : hours * 3600;
+  const converted = unit === "hours" ? hours : unit === "minutes" ? hours * 60 : hours * 3600;
   return roundClean(converted);
 }
 
-export function runtimePartsToMs(
-  hours: number,
-  minutes: number,
-  seconds: number,
-): number | null {
+export function runtimePartsToMs(hours: number, minutes: number, seconds: number): number | null {
   if (
     !Number.isInteger(hours) ||
     !Number.isInteger(minutes) ||
@@ -504,7 +498,8 @@ export function applianceMonthlyKwh(entry: WorkspaceEntry): ApplianceEnergy | nu
       if (kwh <= 0) return null;
       return {
         kwh,
-        basis: usageScheduleFieldsFor(assumption.averageWatts, schedule, assumption)["usageBasis"] ?? "",
+        basis:
+          usageScheduleFieldsFor(assumption.averageWatts, schedule, assumption)["usageBasis"] ?? "",
         source: "usage-pattern",
         ...assumptionFields(assumption),
       };

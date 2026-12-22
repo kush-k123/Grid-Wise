@@ -49,10 +49,7 @@ const ratedPowerDefaults: Array<[RegExp, number]> = [
   [/\b(?:(?:portable|electric)\s+)*space\s+heaters?\b/, 1500],
   [/\b(electric\s+(?:hot\s+)?water\s+heaters?|water\s+heaters?\s+electric)\b/, 4500],
   [/\b(vacuum\s+cleaners?|vacuums?)\b/, 750],
-  [
-    /\b(coffee\s*makers?|coffee\s+machines?|coffee\s+brewers?|coffee\s+pots?)\b/,
-    750,
-  ],
+  [/\b(coffee\s*makers?|coffee\s+machines?|coffee\s+brewers?|coffee\s+pots?)\b/, 750],
   [/\btoasters?\b/, 1150],
   [/\b(televisions?|tvs?|telly|tellies)\b/, 150],
 ];
@@ -71,7 +68,8 @@ function normalizeCategoryKey(category: string | undefined): string {
 export function categoryRatedPower(category: string | undefined): number | null {
   const value = normalizeCategoryKey(category);
   if (!value) return null;
-  if (/\b(toaster\s*ovens?|range\s*hoods?|hair\s*dryers?|hair\s*driers?)\b/.test(value)) return null;
+  if (/\b(toaster\s*ovens?|range\s*hoods?|hair\s*dryers?|hair\s*driers?)\b/.test(value))
+    return null;
   const matches = ratedPowerDefaults.filter(([pattern]) => pattern.test(value));
   const wattages = [...new Set(matches.map(([, watts]) => watts))];
   return wattages.length === 1 ? wattages[0]! : null;

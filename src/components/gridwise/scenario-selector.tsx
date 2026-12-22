@@ -41,7 +41,7 @@ export function ScenarioSelector() {
       </div>
       <p className="text-[10px] text-muted-foreground leading-5 mt-2">
         {active
-          ? `${active.fields["type"] || "Other"} · ${active.fields["intensity"] || "50"}% visual intensity · illustrative, not a simulation result`
+          ? `${active.fields["type"] || "Other"} · ${active.fields["intensity"] || "50"}% visual intensity · city-diagram animation only; calculated results are in Assets and Power flow`
           : scenarios.length
             ? "No scenario applied."
             : "Create a city scenario to apply it to the diagram."}

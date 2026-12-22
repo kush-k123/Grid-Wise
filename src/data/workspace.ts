@@ -1,4 +1,12 @@
-export const applianceRooms = ["Kitchen", "Living room", "Bedroom", "Bathroom", "Laundry room", "Garage", "Other"];
+export const applianceRooms = [
+  "Kitchen",
+  "Living room",
+  "Bedroom",
+  "Bathroom",
+  "Laundry room",
+  "Garage",
+  "Other",
+];
 export function applianceRoom(fields: Record<string, string>): string {
   const room = fields["room"]?.trim();
   if (room && room !== "Other") return room;
@@ -14,7 +22,8 @@ export function cleanApplianceInput(value: string, maxLength: number): string {
 export function normalizeApplianceFields(fields: Record<string, string>): Record<string, string> {
   const next = { ...fields };
   if (next["category"] !== undefined) next["category"] = cleanApplianceText(next["category"], 80);
-  if (next["customRoom"] !== undefined) next["customRoom"] = cleanApplianceText(next["customRoom"], 80);
+  if (next["customRoom"] !== undefined)
+    next["customRoom"] = cleanApplianceText(next["customRoom"], 80);
   const oldRoom = cleanApplianceText(next["location"] ?? "", 80);
   if (!next["room"] && oldRoom) {
     if (applianceRooms.includes(oldRoom)) next["room"] = oldRoom;
@@ -165,7 +174,15 @@ export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
         ],
         required: true,
       },
-      { key: "capacityMw", label: "Rated capacity (MW)", type: "number" },
+      { key: "capacityMw", label: "Rated capacity / power (MW)", type: "number" },
+      { key: "availabilityPct", label: "Availability factor (%)", type: "number" },
+      { key: "energyCapacityMwh", label: "Battery energy capacity (MWh)", type: "number" },
+      { key: "socPct", label: "Initial state of charge (%)", type: "number" },
+      { key: "minSocPct", label: "Minimum state of charge (%)", type: "number" },
+      { key: "chargeEfficiencyPct", label: "Charge efficiency (%)", type: "number" },
+      { key: "dischargeEfficiencyPct", label: "Discharge efficiency (%)", type: "number" },
+      { key: "maxChargeMw", label: "Maximum charge power (MW)", type: "number" },
+      { key: "maxDischargeMw", label: "Maximum discharge power (MW)", type: "number" },
       { key: "voltage", label: "Voltage (kV)", type: "number" },
       { key: "loadMw", label: "Demand / load (MW)", type: "number" },
       { key: "location", label: "Location" },
@@ -198,6 +215,7 @@ export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
           "Increased EV adoption",
           "Increased solar generation",
           "Battery deployment",
+          "Battery outage",
           "Transmission line outage",
           "Other",
         ],

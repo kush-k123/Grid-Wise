@@ -64,8 +64,18 @@ export function createSampleGrid(city?: City): WorkspaceEntry[] {
   return [
     asset("plant", "Gas Plant", "Generation", "230", { capacityMw: "120" }),
     asset("peaker", "Gas Peaker", "Generation", "230", { capacityMw: "50" }),
-    asset("solar", "Solar Farm", "Solar", "230", { capacityMw: "40" }),
-    asset("battery", "Battery Storage", "Battery", "230", { capacityMw: "20" }),
+    asset("solar", "Solar Farm", "Solar", "230", {
+      capacityMw: "40",
+      availabilityPct: "100",
+    }),
+    asset("battery", "Battery Storage", "Battery", "230", {
+      capacityMw: "20",
+      energyCapacityMwh: "40",
+      socPct: "100",
+      minSocPct: "10",
+      chargeEfficiencyPct: "95",
+      dischargeEfficiencyPct: "95",
+    }),
     asset("subn", "North Substation", "Substation", "230"),
     asset("subc", "Central Substation", "Substation", "230"),
     asset("subs", "South Substation", "Substation", "230"),

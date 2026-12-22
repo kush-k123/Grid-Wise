@@ -88,7 +88,11 @@ export function ApplianceUsageCheckin({
     existing?.frequency ?? (defaultMode === "cycle" ? "weekly" : suggested.frequency),
   );
   const [times, setTimes] = useState(
-    existing ? String(existing.timesPerPeriod) : defaultMode === "cycle" ? "" : String(suggested.timesPerPeriod),
+    existing
+      ? String(existing.timesPerPeriod)
+      : defaultMode === "cycle"
+        ? ""
+        : String(suggested.timesPerPeriod),
   );
   const initialUnit: DurationUnit = existing?.durationUnit ?? "hours";
   const [durationUnit, setDurationUnit] = useState<DurationUnit>(initialUnit);
@@ -136,13 +140,15 @@ export function ApplianceUsageCheckin({
     usageEnergyPerCycleKwh: mode === "cycle" ? rawCycleKwh : "",
   };
   const validationIssues = validateUsageFields(candidateFields);
-  const durationInvalid = Boolean(rawDuration && (durationValue === null || normalizedHours === null));
+  const durationInvalid = Boolean(
+    rawDuration && (durationValue === null || normalizedHours === null),
+  );
   const cycleKwhInvalid = Boolean(mode === "cycle" && rawCycleKwh && cycleKwhValue === null);
   const firstError = durationInvalid
     ? `Enter a valid duration in ${durationUnit} greater than zero.`
     : cycleKwhInvalid
       ? `Energy per cycle must be between 0 and ${MAX_ENERGY_PER_CYCLE_KWH} kWh.`
-      : validationIssues[0]?.message ?? null;
+      : (validationIssues[0]?.message ?? null);
   const isValid = firstError === null && assumptionIssues.length === 0 && timesNumber !== null;
 
   const kwh = !isValid

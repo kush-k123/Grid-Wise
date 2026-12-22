@@ -10,15 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { elapsedMs, energyKwh, formatDuration } from "@/data/appliance-usage";
 import { operatingAssumption } from "@/data/appliance-assumptions";
-import {
-  describeSnapshotAssumption,
-  parseUsageHistory,
-} from "@/data/appliance-usage-history";
-import {
-  formatKwh,
-  MAX_HOURS_PER_USE,
-  runtimePartsToMs,
-} from "@/data/appliance-usage-estimate";
+import { describeSnapshotAssumption, parseUsageHistory } from "@/data/appliance-usage-history";
+import { formatKwh, MAX_HOURS_PER_USE, runtimePartsToMs } from "@/data/appliance-usage-estimate";
 import { applianceRoom, type WorkspaceEntry } from "@/data/workspace";
 import { useWorkspace } from "./workspace-store";
 import { useConsumerTheme } from "./consumer-theme";
@@ -494,9 +487,7 @@ export function ApplianceEstimateHistory() {
             Math.abs(delta) < 1e-6
               ? "No change"
               : `${delta > 0 ? "+" : "-"}${formatKwh(Math.abs(delta))} kWh${
-                  percent === null
-                    ? ""
-                    : ` (${delta > 0 ? "+" : ""}${percent.toFixed(0)}%)`
+                  percent === null ? "" : ` (${delta > 0 ? "+" : ""}${percent.toFixed(0)}%)`
                 } vs previous`;
         }
         return {

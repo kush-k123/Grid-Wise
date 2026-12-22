@@ -5,7 +5,7 @@ export const Route = createFileRoute("/engineer_/scenarios")({
   head: () =>
     pageHead(
       "Scenario testing",
-      "Create location-linked grid scenarios informed by local weather and publicly mapped infrastructure, without invented simulation results.",
+      "Create location-linked grid scenarios and compare their calculated effects on loads, generation, storage and lines.",
     ),
   component: Page,
 });

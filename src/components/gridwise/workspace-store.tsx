@@ -38,20 +38,22 @@ function readLocalAppliances(): WorkspaceEntry[] {
     const raw = window.localStorage.getItem(APPLIANCES_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (entry): entry is WorkspaceEntry =>
-        Boolean(entry) &&
-        typeof entry === "object" &&
-        entry.kind === "appliance" &&
-        typeof entry.id === "string" &&
-        typeof entry.name === "string" &&
-        Boolean(entry.fields) &&
-        typeof entry.fields === "object" &&
-        !Array.isArray(entry.fields),
-    ).map((entry) => ({
-      ...entry,
-      fields: normalizeStoredApplianceFields(stringApplianceFields(entry.fields)),
-    }));
+    return parsed
+      .filter(
+        (entry): entry is WorkspaceEntry =>
+          Boolean(entry) &&
+          typeof entry === "object" &&
+          entry.kind === "appliance" &&
+          typeof entry.id === "string" &&
+          typeof entry.name === "string" &&
+          Boolean(entry.fields) &&
+          typeof entry.fields === "object" &&
+          !Array.isArray(entry.fields),
+      )
+      .map((entry) => ({
+        ...entry,
+        fields: normalizeStoredApplianceFields(stringApplianceFields(entry.fields)),
+      }));
   } catch {
     return [];
   }
