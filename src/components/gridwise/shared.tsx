@@ -9,6 +9,7 @@ import {
   Gauge,
   Home,
   LayoutDashboard,
+  Menu,
   MapPin,
   Moon,
   Network,
@@ -103,6 +104,7 @@ export function AppShell({
   embedded?: boolean;
 }) {
   const [dialog, setDialog] = useState<"profile" | "notifications" | null>(null);
+  const [websiteMenuOpen, setWebsiteMenuOpen] = useState(false);
   const engineer = mode === "engineer";
   const appMode = useAppMode();
   const mobileStandalone = useStandaloneMobileMode();
@@ -169,6 +171,63 @@ export function AppShell({
         </div>
       </aside>
       <div className="app-main">
+        {!engineer && !mobileStandalone && (
+          <header className="consumer-website-header">
+            <Brand />
+            <div className="consumer-website-header-actions">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={websiteMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-expanded={websiteMenuOpen}
+                aria-controls="consumer-website-menu"
+                onClick={() => setWebsiteMenuOpen((open) => !open)}
+              >
+                <Menu size={20} />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Profile and settings"
+                onClick={() => setDialog("profile")}
+              >
+                <span className="avatar">
+                  <UserRound size={15} />
+                </span>
+              </Button>
+            </div>
+            <nav
+              id="consumer-website-menu"
+              className="consumer-website-menu"
+              aria-label="Consumer navigation"
+              hidden={!websiteMenuOpen}
+            >
+              {consumerNav.map((item) => (
+                <Link
+                  key={item.name}
+                  to={item.path}
+                  activeOptions={{ exact: true }}
+                  onClick={() => setWebsiteMenuOpen(false)}
+                >
+                  <item.icon size={17} />
+                  <span>{item.name}</span>
+                </Link>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setWebsiteMenuOpen(false);
+                  setDialog("profile");
+                }}
+              >
+                <Settings size={17} />
+                <span>Settings</span>
+              </button>
+            </nav>
+          </header>
+        )}
         {!engineer && mobileStandalone && (
           <header className="mobile-consumer-header">
             <span aria-hidden="true" />

@@ -108,7 +108,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap",
       },
       {
         rel: "stylesheet",
@@ -145,7 +145,10 @@ function RootComponent() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useRouter();
   useEffect(() => {
-    if (appMode && (pathname === "/" || pathname === "/judges" || pathname.startsWith("/engineer"))) {
+    if (
+      appMode &&
+      (pathname === "/" || pathname === "/judges" || pathname.startsWith("/engineer"))
+    ) {
       void navigate.navigate({ to: "/consumer", replace: true });
     }
   }, [appMode, pathname, navigate]);

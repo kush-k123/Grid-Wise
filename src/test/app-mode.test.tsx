@@ -24,13 +24,13 @@ function setMedia(matches: Record<string, boolean>) {
 }
 
 describe("standalone mobile shell selection", () => {
-  it("selects violet shell only for a standalone mobile viewport", () => {
+  it("selects mobile app layout only at a narrow standalone viewport", () => {
     setMedia({ "(display-mode: standalone)": true, "(max-width: 767px)": true });
     render(<Probe />);
     expect(screen.getByTestId("mode")).toHaveTextContent("mobile-shell");
   });
 
-  it("leaves a mobile browser and installed desktop app on existing shell", () => {
+  it("keeps a mobile browser and installed desktop app on the website layout", () => {
     setMedia({ "(display-mode: standalone)": false, "(max-width: 767px)": true });
     const first = render(<Probe />);
     expect(screen.getByTestId("mode")).toHaveTextContent("existing-shell");
@@ -48,7 +48,7 @@ describe("standalone mobile shell selection", () => {
     Object.defineProperty(window.navigator, "standalone", { configurable: true, value: false });
   });
 
-  it("updates when the standalone viewport crosses the mobile breakpoint", () => {
+  it("updates when a standalone viewport crosses the mobile breakpoint", () => {
     const state = { standalone: true, mobile: false };
     window.matchMedia = vi.fn((query: string) => ({
       get matches() {
@@ -71,4 +71,13 @@ describe("standalone mobile shell selection", () => {
     fireEvent.resize(window);
     expect(screen.getByTestId("mode")).toHaveTextContent("existing-shell");
   });
+
+  it.each([320, 375, 390, 414, 430])(
+    "keeps a %ipx mobile browser on the responsive website shell",
+    (width) => {
+      setMedia({ "(display-mode: standalone)": false, "(max-width: 767px)": width <= 767 });
+      render(<Probe />);
+      expect(screen.getByTestId("mode")).toHaveTextContent("existing-shell");
+    },
+  );
 });

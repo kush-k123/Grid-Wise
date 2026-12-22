@@ -36,7 +36,9 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
     if (!listeners.size && observing && typeof window !== "undefined") {
       observing = false;
-      window.matchMedia?.("(display-mode: standalone)").removeEventListener?.("change", refreshMode);
+      window
+        .matchMedia?.("(display-mode: standalone)")
+        .removeEventListener?.("change", refreshMode);
       window.matchMedia?.("(max-width: 767px)").removeEventListener?.("change", refreshMode);
       window.removeEventListener("resize", refreshMode);
     }

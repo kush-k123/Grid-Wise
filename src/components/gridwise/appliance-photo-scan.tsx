@@ -58,11 +58,14 @@ export function AppliancePhotoScan({
   const mobileStandalone = useStandaloneMobileMode();
   const input = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
+  const requestInFlight = useRef(false);
+  const requestController = useRef<AbortController | null>(null);
   const [file, setFile] = useState<string | null>(null);
   const [image, setImage] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [identification, setIdentification] = useState<ApplianceIdentification | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const identify = useServerFn(identifyAppliance);
 
@@ -71,6 +74,8 @@ export function AppliancePhotoScan({
       if (image) URL.revokeObjectURL(image);
     };
   }, [image]);
+
+  useEffect(() => () => requestController.current?.abort(), []);
 
   function pick(f: File | undefined) {
     if (!f || analyzing) return;
@@ -93,32 +98,68 @@ export function AppliancePhotoScan({
       return URL.createObjectURL(f);
     });
     setIdentification(null);
+    setScanError(null);
   }
 
   async function analyzePhoto() {
-    if (!photoFile) return;
+    if (!photoFile || requestInFlight.current) return;
     const mimeType = normalizeMimeType(photoFile.type, photoFile.name);
     if (!mimeType) {
       toast.error("Unsupported image format. Please choose a JPG, PNG, or WebP image.");
       return;
     }
 
+    requestInFlight.current = true;
+    const controller = new AbortController();
+    requestController.current = controller;
     setAnalyzing(true);
+    setScanError(null);
     try {
-      const buffer = await photoFile.arrayBuffer();
+      let uploadFile: Blob = photoFile;
+      let uploadMimeType = mimeType;
+      if (typeof createImageBitmap === "function") {
+        try {
+          const bitmap = await createImageBitmap(photoFile);
+          const maxDimension = 2800;
+          const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+          if (scale < 1 || photoFile.size > 2 * 1024 * 1024) {
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(bitmap.width * scale);
+            canvas.height = Math.round(bitmap.height * scale);
+            const context = canvas.getContext("2d");
+            if (context) {
+              context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+              uploadFile = await new Promise<Blob>((resolve, reject) => {
+                canvas.toBlob(
+                  (blob) => (blob ? resolve(blob) : reject(new Error("Image resize failed."))),
+                  "image/jpeg",
+                  0.92,
+                );
+              });
+              uploadMimeType = "image/jpeg";
+            }
+          }
+          bitmap.close();
+        } catch {
+          // Keep the original selected photo if browser decoding or resizing is unavailable.
+        }
+      }
+      const buffer = await uploadFile.arrayBuffer();
       const bytes = new Uint8Array(buffer);
       let binary = "";
       for (let offset = 0; offset < bytes.length; offset += 0x8000) {
         binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
       }
       const imageBase64 = btoa(binary);
+      controller.signal.throwIfAborted();
 
       const result = await identify({
         data: {
           imageBase64,
-          mimeType,
+          mimeType: uploadMimeType,
           fileName: photoFile.name,
         },
+        signal: controller.signal,
       });
       setIdentification(result);
       onApply(result);
@@ -132,8 +173,14 @@ export function AppliancePhotoScan({
         toast.success("Photo analyzed. Review the editable details below before saving.");
       }
     } catch (error) {
-      toast.error(formatScanError(error));
+      const message = formatScanError(error);
+      if (!controller.signal.aborted) {
+        setScanError(message);
+        toast.error(message);
+      }
     } finally {
+      if (requestController.current === controller) requestController.current = null;
+      requestInFlight.current = false;
       setAnalyzing(false);
     }
   }
@@ -236,6 +283,47 @@ export function AppliancePhotoScan({
         <ScanLine />
         {analyzing ? "Uploading and analyzing…" : "Upload and read label"}
       </Button>
+      {analyzing && (
+        <div
+          className="mt-2 flex items-center justify-between gap-3"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="text-xs text-muted-foreground">
+            Reading the label. You can cancel and enter details manually.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => requestController.current?.abort()}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
+      {scanError && photoFile && (
+        <div
+          className="mt-3 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+          role="alert"
+        >
+          <p className="text-xs leading-5">{scanError}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="mt-2"
+            disabled={analyzing}
+            onClick={() => void analyzePhoto()}
+          >
+            <ScanLine /> Retry analysis
+          </Button>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Your selected photo and entered fields are still here. You can retry or continue
+            manually.
+          </p>
+        </div>
+      )}
       <p className="text-[10px] text-muted-foreground leading-5 mt-2">
         The photo is sent to the server and AI service for analysis. GridWise does not save it to
         your appliance inventory.
