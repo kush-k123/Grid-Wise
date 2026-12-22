@@ -1635,6 +1635,11 @@
     animation: none;
   }
 }
+@media (display-mode: standalone) {
+  .install-guide {
+    display: none;
+  }
+}
 
 /* Grid workspace: neutral surfaces, readable controls, map-first layout. */
 .grid-shell, .grid-theme {
