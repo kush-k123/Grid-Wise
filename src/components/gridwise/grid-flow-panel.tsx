@@ -1,17 +1,10 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
-import {
-  applyScenario,
-  FLOW_NOTE,
-  runN1,
-  simulateScenario,
-  solveFlow,
-  type FlowBranch,
-} from "@/data/grid-flow";
-import type { WorkspaceEntry } from "@/data/workspace";
+import { AlertTriangle, CheckCircle2, RotateCcw, XCircle } from "lucide-react";
+import { FLOW_NOTE, NUMERICAL_TOLERANCE_MW, runN1, type FlowBranch } from "@/data/grid-flow";
+import { Button } from "@/components/ui/button";
 import { PanelTitle } from "./shared";
-import { useCity } from "./city-store";
-import { useWorkspace } from "./workspace-store";
+import { summarizeScenarioImpact } from "@/data/grid-scenario";
+import { useGridScenario } from "./use-grid-scenario";
 
 const fmt = (n: number) => Number(n.toFixed(1)).toString();
 const fmt2 = (n: number) => Number(n.toFixed(2)).toString();
@@ -28,38 +21,42 @@ const STATUS_LABEL: Record<FlowBranch["status"], string> = {
   unrated: "no rating set",
 };
 
-export function GridFlowPanel() {
-  const { state } = useWorkspace();
-  const { dataset } = useCity();
-  const [scenarioId, setScenarioId] = useState("");
+export function GridFlowPanel({ showScenarioReset = true }: { showScenarioReset?: boolean }) {
   const [showAll, setShowAll] = useState(false);
-
-  const { grid, scenarios } = useMemo(() => {
-    const inCity = (e: WorkspaceEntry) =>
-      !dataset ? !e.fields["cityId"] : e.fields["cityId"] === String(dataset.city.id);
-    const scoped = state.entries.filter(inCity);
-    return {
-      grid: scoped.filter((e) => e.kind === "asset" || e.kind === "connection"),
-      scenarios: scoped.filter((e) => e.kind === "scenario"),
-    };
-  }, [state.entries, dataset]);
-
-  const scenario = scenarios.find((s) => s.id === scenarioId) ?? null;
-  const baseline = useMemo(() => solveFlow(grid), [grid]);
-  const applied = useMemo(() => applyScenario(grid, scenario), [grid, scenario]);
+  const {
+    grid,
+    assets,
+    connections,
+    scenarios,
+    scenario,
+    baselineFlow,
+    baselineSimulation,
+    applied,
+    flow: current,
+    balance: currentBalance,
+    simulation,
+    selectedStepIndex,
+    setSelectedStepIndex,
+    selectedStep,
+    setActiveScenarioId,
+    resetScenario,
+  } = useGridScenario();
   const report = useMemo(() => runN1(applied.entries), [applied.entries]);
-  const simulation = useMemo(
-    () => (scenario ? simulateScenario(grid, scenario) : null),
-    [grid, scenario],
+  const impact = useMemo(
+    () =>
+      summarizeScenarioImpact(
+        { grid, applied, baselineFlow, flow: current, simulation, baselineSimulation },
+        scenario,
+      ),
+    [grid, applied, baselineFlow, current, simulation, baselineSimulation, scenario],
   );
-  const current = report.base;
-
-  if (baseline.branches.length === 0) return null;
+  const noBranches = current.branches.length === 0;
+  const validationIssues = currentBalance.issues;
 
   const rows = [...current.branches].sort((a, b) => (b.loadingPct ?? -1) - (a.loadingPct ?? -1));
   const shown = showAll ? rows : rows.slice(0, 8);
   const problems = report.items.filter((item) => !item.secure);
-  const extraUnserved = current.unservedLoadMw - baseline.unservedLoadMw;
+  const extraUnserved = current.unservedLoadMw - baselineFlow.unservedLoadMw;
   const batteryPowerMw = current.batteries.reduce(
     (sum, battery) => sum + battery.powerCapacityMw,
     0,
@@ -92,15 +89,41 @@ export function GridFlowPanel() {
     <section className="mt-10">
       <PanelTitle title="Power flow and N-1 security" description={FLOW_NOTE} />
 
+      {noBranches && (
+        <div
+          className="mb-4 rounded-md border border-border p-4 text-xs"
+          role="status"
+          data-flow-diagnostics="no-valid-branches"
+        >
+          <h3 className="text-sm">No valid branches to solve</h3>
+          <p className="mt-1 text-muted-foreground">
+            {assets.length === 0
+              ? "No grid assets are loaded in this city context, so there is no network to calculate."
+              : connections.length === 0
+                ? "No connections have been added, so no power-flow branches exist. Add connections between existing assets to calculate flow and line loading."
+                : "Connections exist, but none join two existing assets in this network, so the solver has no valid branches. Fix or add connections to calculate flow and line loading."}
+          </p>
+          {validationIssues.length > 0 && (
+            <ul className="mt-2 space-y-1 text-muted-foreground">
+              {validationIssues.slice(0, 8).map((issue, index) => (
+                <li key={`${issue.entryId ?? "grid"}-${issue.code ?? "issue"}-${index}`}>
+                  {issue.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
         <label htmlFor="flow-scenario" className="text-muted-foreground">
-          Scenario
+          Active scenario
         </label>
         <select
           id="flow-scenario"
           className="rounded border bg-background px-2 py-1"
-          value={scenarioId}
-          onChange={(event) => setScenarioId(event.target.value)}
+          value={scenario?.id ?? ""}
+          onChange={(event) => setActiveScenarioId(event.target.value || null)}
         >
           <option value="">Baseline (no scenario)</option>
           {scenarios.map((s) => (
@@ -109,6 +132,19 @@ export function GridFlowPanel() {
             </option>
           ))}
         </select>
+        {showScenarioReset && scenarios.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            title="Reset active scenario"
+            data-reset-scenario
+            onClick={resetScenario}
+          >
+            <RotateCcw />
+            Reset
+          </Button>
+        )}
         <span className="text-muted-foreground">{applied.note}</span>
         <span className="text-muted-foreground">
           Lossless DC model · modeled losses {fmt2(current.lossesMw)} MW · balance residual{" "}
@@ -124,20 +160,49 @@ export function GridFlowPanel() {
           </div>
         ))}
       </div>
-      {scenario && applied.changed && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Compared with the baseline:{" "}
-          {extraUnserved > 0.01 ? `${fmt2(extraUnserved)} MW more demand unserved, ` : ""}
-          {current.overloadCount - baseline.overloadCount >= 0
-            ? `${current.overloadCount - baseline.overloadCount} more`
-            : `${baseline.overloadCount - current.overloadCount} fewer`}{" "}
-          overloaded lines.
+      {scenario && (
+        <p
+          className="mt-2 text-xs text-muted-foreground"
+          data-scenario-impact-summary
+          data-supported={String(impact.supported)}
+          data-changed={String(impact.changed)}
+        >
+          Active scenario {scenario.name} ({impact.type}
+          {impact.supported ? "" : ", no electrical model"}): demand {fmt2(impact.before.demandMw)}{" "}
+          → {fmt2(impact.after.demandMw)} MW · available generation{" "}
+          {fmt2(impact.before.availableGenerationMw)} → {fmt2(impact.after.availableGenerationMw)}{" "}
+          MW · dispatched {fmt2(impact.before.dispatchedGenerationMw)} →{" "}
+          {fmt2(impact.after.dispatchedGenerationMw)} MW · served {fmt2(impact.before.servedMw)} →{" "}
+          {fmt2(impact.after.servedMw)} MW · unserved {fmt2(impact.before.unservedMw)} →{" "}
+          {fmt2(impact.after.unservedMw)} MW
+          {extraUnserved > 0.01 ? ` (${fmt2(extraUnserved)} MW more unserved)` : ""} · overloaded
+          lines {impact.before.overloadCount} → {impact.after.overloadCount}
+          {impact.overloadedLineNames.length > 0
+            ? ` (${impact.overloadedLineNames.join(", ")})`
+            : ""}
+          {impact.changed
+            ? ` · ${impact.lineChanges.length} line flow/state changes`
+            : ` · ${impact.note}`}
         </p>
       )}
-      {simulation && (
+      {impact.validationIssue && (
+        <p
+          className="mt-2 text-xs text-destructive"
+          role="alert"
+          data-scenario-validation
+        >
+          Scenario scope validation: {impact.validationIssue}
+        </p>
+      )}
+      {scenario && simulation && (
         <div className="mt-4 rounded-md border border-border p-4 text-xs">
           <h3 className="text-sm">Scenario timeline (calculated)</h3>
           <p className="mt-1 text-muted-foreground">
+            Snapshot power values in the cards above are a one-hour operating point at initial
+            battery state. This timeline integrates the configured duration with battery SOC
+            evolving between steps; demand and availability are held constant within each step.
+          </p>
+          <p className="mt-1 text-muted-foreground" data-timeline-summary>
             {simulation.durationHours} hours simulated in{" "}
             {simulation.steps.length === 1
               ? "1 step"
@@ -158,6 +223,66 @@ export function GridFlowPanel() {
               ? "Solver checks passed."
               : "Solver reported a numerical convergence issue."}
           </p>
+          {simulation.steps.length > 0 && (
+            <div className="mt-3 space-y-2" data-timeline-step-controls>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedStepIndex(selectedStepIndex - 1)}
+                  disabled={selectedStepIndex <= 0}
+                >
+                  Previous step
+                </Button>
+                <label className="flex items-center gap-2 text-muted-foreground">
+                  Timeline step
+                  <select
+                    aria-label="Scenario timeline step"
+                    className="rounded border bg-background px-2 py-1 text-foreground"
+                    value={selectedStepIndex}
+                    onChange={(event) => setSelectedStepIndex(Number(event.target.value))}
+                  >
+                    {simulation.steps.map((step, index) => (
+                      <option key={step.index} value={index}>
+                        Step {index + 1} · hour {fmt2(step.hour)}–
+                        {fmt2(step.hour + step.durationHours)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedStepIndex(selectedStepIndex + 1)}
+                  disabled={selectedStepIndex >= simulation.steps.length - 1}
+                >
+                  Next step
+                </Button>
+              </div>
+              {selectedStep && (
+                <p
+                  className="text-muted-foreground"
+                  data-selected-timeline-step={selectedStep.index}
+                >
+                  Selected step {selectedStepIndex + 1} of {simulation.steps.length} · hour{" "}
+                  {fmt2(selectedStep.hour)}–{fmt2(selectedStep.hour + selectedStep.durationHours)} ·{" "}
+                  demand {fmt2(selectedStep.flow.totalLoadMw)} MW · served{" "}
+                  {fmt2(selectedStep.flow.servedLoadMw)} MW · unserved{" "}
+                  {fmt2(selectedStep.flow.unservedLoadMw)} MW · dispatch{" "}
+                  {fmt2(selectedStep.flow.dispatchedGenerationMw)} MW
+                  {Object.keys(selectedStep.batterySocPct).length > 0 &&
+                    ` · battery SOC ${Object.entries(selectedStep.batterySocPct)
+                      .map(([id, soc]) => {
+                        const name = grid.find((entry) => entry.id === id)?.name ?? id;
+                        return `${name}: ${fmt2(soc)}%`;
+                      })
+                      .join(", ")}`}
+                </p>
+              )}
+            </div>
+          )}
           {simulation.validationIssues.length > 0 && (
             <ul className="mt-2 space-y-1 text-muted-foreground">
               {simulation.validationIssues.slice(0, 5).map((issue, index) => (
@@ -179,16 +304,30 @@ export function GridFlowPanel() {
       )}
 
       <h3 className="mt-6 text-sm">Line loading</h3>
+      {noBranches ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          No valid lines are available to show loading or flow. See the network diagnostics above.
+        </p>
+      ) : (
       <ul className="mt-2 space-y-3">
         {shown.map((b) => {
-          const forward = b.flowMw >= 0;
+          const zeroFlow = Math.abs(b.flowMw) <= NUMERICAL_TOLERANCE_MW;
+          const forward = b.flowMw > 0;
           return (
-            <li key={b.id}>
+            <li
+              key={b.id}
+              data-line-id={b.id}
+              data-flow-mw={b.flowMw.toFixed(3)}
+              data-status={b.status}
+              data-loading-pct={b.loadingPct === null ? "" : b.loadingPct.toFixed(1)}
+            >
               <div className="flex items-baseline justify-between gap-3 text-xs">
                 <span>
                   {b.name}{" "}
                   <span className="text-muted-foreground">
-                    ({forward ? b.fromName : b.toName} → {forward ? b.toName : b.fromName})
+                    {zeroFlow
+                      ? "(no calculated flow)"
+                      : `(${forward ? b.fromName : b.toName} → ${forward ? b.toName : b.fromName})`}
                   </span>
                 </span>
                 <span className="shrink-0">
@@ -210,6 +349,7 @@ export function GridFlowPanel() {
           );
         })}
       </ul>
+      )}
       {rows.length > 8 && (
         <button
           type="button"
@@ -221,43 +361,55 @@ export function GridFlowPanel() {
       )}
 
       <h3 className="mt-8 text-sm">N-1 security</h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Each single line, generator, transformer or battery outage is tested on its own from the
-        same baseline. {report.total - report.insecureCount} of {report.total} cause no extra
-        unserved demand and no new overload. Battery outages are checked separately from generators.
-      </p>
-      <ul className="mt-3 space-y-2">
-        {problems.length === 0 ? (
-          <li className="flex items-center gap-2 text-xs text-muted-foreground">
-            <CheckCircle2 size={14} aria-hidden /> Every single outage is covered.
-          </li>
-        ) : (
-          problems.slice(0, 8).map((item) => (
-            <li className="flex items-start gap-2 text-xs" key={`${item.kind}-${item.label}`}>
-              {item.extraUnservedMw >= 0.01 ? (
-                <XCircle
-                  size={14}
-                  className="mt-0.5 shrink-0 text-destructive"
-                  aria-label="Fails"
-                />
-              ) : (
-                <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-label="Overloads" />
-              )}
-              <span>
-                {item.label}:{" "}
-                {[
-                  item.extraUnservedMw >= 0.01
-                    ? `${fmt2(item.extraUnservedMw)} MW more demand unserved`
-                    : "",
-                  item.newOverloads.length > 0 ? `overloads ${item.newOverloads.join(", ")}` : "",
-                ]
-                  .filter(Boolean)
-                  .join("; ")}
-              </span>
-            </li>
-          ))
-        )}
-      </ul>
+      {report.total === 0 ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          No lines, generators, transformers or batteries are available for N-1 checks in this
+          network.
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Each single line, generator, transformer or battery outage is tested on its own from the
+            same baseline. {report.total - report.insecureCount} of {report.total} cause no extra
+            unserved demand and no new overload. Battery outages are checked separately from
+            generators.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {problems.length === 0 ? (
+              <li className="flex items-center gap-2 text-xs text-muted-foreground">
+                <CheckCircle2 size={14} aria-hidden /> Every single outage is covered.
+              </li>
+            ) : (
+              problems.slice(0, 8).map((item) => (
+                <li className="flex items-start gap-2 text-xs" key={`${item.kind}-${item.label}`}>
+                  {item.extraUnservedMw >= 0.01 ? (
+                    <XCircle
+                      size={14}
+                      className="mt-0.5 shrink-0 text-destructive"
+                      aria-label="Fails"
+                    />
+                  ) : (
+                    <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-label="Overloads" />
+                  )}
+                  <span>
+                    {item.label}:{" "}
+                    {[
+                      item.extraUnservedMw >= 0.01
+                        ? `${fmt2(item.extraUnservedMw)} MW more demand unserved`
+                        : "",
+                      item.newOverloads.length > 0
+                        ? `overloads ${item.newOverloads.join(", ")}`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join("; ")}
+                  </span>
+                </li>
+              ))
+            )}
+          </ul>
+        </>
+      )}
       {problems.length > 8 && (
         <p className="mt-2 text-xs text-muted-foreground">
           {problems.length - 8} more outages are not shown.

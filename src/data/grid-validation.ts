@@ -1,4 +1,5 @@
 import type { WorkspaceEntry } from "./workspace";
+import { entryCityId } from "./city-scope";
 
 export const GENERATION_TYPES = ["Generation"];
 export const SOLAR_TYPES = ["Solar"];
@@ -395,6 +396,24 @@ export function validateGridEntries(entries: WorkspaceEntry[]): GridIssue[] {
         entryId: c.id,
       });
       continue;
+    }
+    const cityA = entryCityId(a);
+    const cityB = entryCityId(b);
+    const connectionCity = entryCityId(c);
+    if (cityA !== cityB) {
+      add({
+        level: "error",
+        code: "cross-city-connection",
+        message: `Connection "${c.name}" joins assets from different cities and cannot be used in a city network.`,
+        entryId: c.id,
+      });
+    } else if (connectionCity !== null && cityA !== connectionCity) {
+      add({
+        level: "error",
+        code: "connection-city-mismatch",
+        message: `Connection "${c.name}" belongs to a different city than its endpoints.`,
+        entryId: c.id,
+      });
     }
     const pair = [a.id, b.id].sort().join("|");
     if (seenPairs.has(pair)) {

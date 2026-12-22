@@ -210,26 +210,127 @@ describe("applyScenario", () => {
     expect(load(result.entries, "shop")).toBe("20");
   });
 
-  it("takes the largest generator offline by default and a named one by scope", () => {
-    const byDefault = applyScenario(grid, scenario("Generator outage"));
-    expect(capacity(byDefault.entries, "big")).toBe("0");
-    expect(capacity(byDefault.entries, "small")).toBe("15");
-    const byScope = applyScenario(grid, scenario("Generator outage", { scope: "small" }));
-    expect(capacity(byScope.entries, "small")).toBe("0");
-    expect(capacity(byScope.entries, "big")).toBe("30");
+  it("takes every generator offline for an unscoped outage and resolves exact targets explicitly", () => {
+    const allGenerators = applyScenario(grid, scenario("Generator outage"));
+    expect(allGenerators.scopeKind).toBe("all");
+    expect(capacity(allGenerators.entries, "big")).toBe("0");
+    expect(capacity(allGenerators.entries, "small")).toBe("0");
+    const byToken = applyScenario(
+      grid,
+      scenario("Generator outage", { scope: "asset:small" }),
+    );
+    expect(byToken.scopeKind).toBe("target");
+    expect(byToken.targetIds).toEqual(["small"]);
+    expect(capacity(byToken.entries, "small")).toBe("0");
+    expect(capacity(byToken.entries, "big")).toBe("30");
     const partial = applyScenario(grid, scenario("Generator outage", { intensity: "50" }));
     expect(capacity(partial.entries, "big")).toBe("15");
+    expect(capacity(partial.entries, "small")).toBe("7.5");
   });
 
-  it("removes the named line, or the busiest line, for a transmission outage", () => {
+  it("removes every line for an unscoped line outage and supports an exact connection target", () => {
     const named = applyScenario(
       grid,
-      scenario("Transmission line outage", { scope: "small-shop" }),
+      scenario("Transmission line outage", { scope: "connection:small-shop" }),
     );
+    expect(named.changed).toBe(true);
     expect(named.entries.some((e) => e.id === "small-shop")).toBe(false);
     expect(named.entries.some((e) => e.id === "big-res")).toBe(true);
-    const busiest = applyScenario(grid, scenario("Transmission line outage"));
-    expect(busiest.entries.some((e) => e.id === "small-shop")).toBe(false);
+    const allLines = applyScenario(grid, scenario("Transmission line outage"));
+    expect(allLines.scopeKind).toBe("all");
+    expect(allLines.entries.some((e) => e.kind === "connection")).toBe(false);
+  });
+
+  it("does not use substring matching or silent fallback for targeted outages", () => {
+    const substring = applyScenario(
+      grid,
+      scenario("Generator outage", { scope: "sma" }),
+    );
+    expect(substring.changed).toBe(false);
+    expect(substring.entries).toBe(grid);
+    expect(substring.validationIssue).toContain("exactly matches");
+    const missing = applyScenario(
+      grid,
+      scenario("Generator outage", { scope: "asset:missing" }),
+    );
+    expect(missing.changed).toBe(false);
+    expect(missing.scopeKind).toBe("unresolved");
+    expect(missing.validationIssue).toContain("not found");
+    expect(capacity(missing.entries, "big")).toBe("30");
+    expect(capacity(missing.entries, "small")).toBe("15");
+    const missingLine = applyScenario(
+      grid,
+      scenario("Transmission line outage", { scope: "connection:missing" }),
+    );
+    expect(missingLine.changed).toBe(false);
+    expect(missingLine.validationIssue).toContain("not found");
+  });
+
+  it("resolves city scope deterministically to assets in that city only", () => {
+    const cityGrid = [
+      asset("alpha-load", "Residential", { loadMw: "10", cityId: "7", cityName: "Alpha" }),
+      asset("beta-load", "Residential", { loadMw: "20", cityId: "8", cityName: "Beta" }),
+    ];
+    const alpha = applyScenario(
+      cityGrid,
+      scenario("Heat wave", { intensity: "35", scope: "city:7" }),
+    );
+    expect(alpha.changed).toBe(true);
+    expect(alpha.scopeKind).toBe("city");
+    expect(alpha.targetIds).toEqual(["alpha-load"]);
+    expect(load(alpha.entries, "alpha-load")).toBe("13.5");
+    expect(load(alpha.entries, "beta-load")).toBe("20");
+    const unknownCity = applyScenario(
+      cityGrid,
+      scenario("Heat wave", { intensity: "35", scope: "city:999" }),
+    );
+    expect(unknownCity.changed).toBe(false);
+    expect(unknownCity.validationIssue).toContain("city:999");
+  });
+
+  it("applies scope to solar and battery scenarios too", () => {
+    const assets = [
+      asset("sun-1", "Solar", { capacityMw: "10", cityId: "1" }),
+      asset("sun-2", "Solar", { capacityMw: "20", cityId: "1" }),
+      asset("batt-1", "Battery", {
+        capacityMw: "5",
+        energyCapacityMwh: "10",
+        cityId: "1",
+      }),
+      asset("batt-2", "Battery", {
+        capacityMw: "8",
+        energyCapacityMwh: "16",
+        cityId: "1",
+      }),
+    ];
+    const solar = applyScenario(
+      assets,
+      scenario("Increased solar generation", { intensity: "50", scope: "asset:sun-1" }),
+    );
+    expect(solar.entries.find((e) => e.id === "sun-1")?.fields["capacityMw"]).toBe("15");
+    expect(solar.entries.find((e) => e.id === "sun-2")?.fields["capacityMw"]).toBe("20");
+    const battery = applyScenario(
+      assets,
+      scenario("Battery deployment", { intensity: "50", scope: "asset:batt-1" }),
+    );
+    const batt1 = battery.entries.find((e) => e.id === "batt-1");
+    const batt2 = battery.entries.find((e) => e.id === "batt-2");
+    expect(batt1?.fields["capacityMw"]).toBe("7.5");
+    expect(batt1?.fields["energyCapacityMwh"]).toBe("15");
+    expect(batt2?.fields["capacityMw"]).toBe("8");
+    expect(batt2?.fields["energyCapacityMwh"]).toBe("16");
+    const outage = applyScenario(
+      assets,
+      scenario("Battery outage", { scope: "asset:batt-2" }),
+    );
+    expect(outage.entries.find((e) => e.id === "batt-1")?.fields["capacityMw"]).toBe("5");
+    expect(outage.entries.find((e) => e.id === "batt-2")?.fields["capacityMw"]).toBe("0");
+    const missingBattery = applyScenario(
+      assets,
+      scenario("Battery outage", { scope: "asset:missing" }),
+    );
+    expect(missingBattery.changed).toBe(false);
+    expect(missingBattery.validationIssue).toContain("not found");
   });
 
   it("explains when a scenario cannot change this grid", () => {

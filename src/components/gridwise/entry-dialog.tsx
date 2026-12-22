@@ -51,6 +51,7 @@ import {
 } from "@/lib/goal-suggestion.functions";
 import { electricityRateDetails } from "@/data/savings-suggestions";
 import { MAX_AI_GOALS_PER_DAY } from "@/data/workspace";
+import { eligibleConnectionAssets, validateConnectionEndpoints } from "@/data/city-scope";
 
 const USAGE_FIELD_KEYS = [
   "usageMode",
@@ -142,15 +143,17 @@ export function EntryDialog({
   const [aiQuotaError, setAiQuotaError] = useState<string | null>(null);
   const suggestGoal = useServerFn(suggestEnergyGoal);
   const loadGoalQuota = useServerFn(getAiGoalQuota);
-  const { dataset } = useCity();
+  const { dataset, city } = useCity();
+  const activeCity = dataset?.city ?? city;
+  const connectionAssets = eligibleConnectionAssets(state.entries, activeCity?.id ?? null);
   const definition = entryDefinitions[kind];
   const [name, setName] = useState(entry?.name ?? "");
   const [fields, setFields] = useState<Record<string, string>>(
     (entry?.kind === "appliance"
       ? resolveRatedPowerFields(normalizeApplianceFields(entry.fields))
       : entry?.fields) ?? {
-      ...(dataset && ["asset", "connection", "scenario", "report"].includes(kind)
-        ? { cityId: String(dataset.city.id), cityName: dataset.city.name }
+      ...(activeCity && ["asset", "connection", "scenario", "report"].includes(kind)
+        ? { cityId: String(activeCity.id), cityName: activeCity.name }
         : {}),
       ...initialFields,
     },
@@ -450,9 +453,17 @@ export function EntryDialog({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    if (kind === "connection" && fields["from"] === fields["to"]) {
-      toast.error("Choose two different assets.");
-      return;
+    if (kind === "connection") {
+      const endpointError = validateConnectionEndpoints(
+        state.entries,
+        activeCity?.id ?? null,
+        fields["from"] ?? "",
+        fields["to"] ?? "",
+      );
+      if (endpointError) {
+        toast.error(endpointError);
+        return;
+      }
     }
     let savedFields = { ...fields };
     if (kind === "appliance") {
@@ -546,7 +557,7 @@ export function EntryDialog({
               <DialogDescription>
                 {kind === "appliance"
                   ? "Photograph the appliance information sticker or rating label to extract readable details. Review and edit every suggested field before saving. Appliances are saved in this browser."
-                  : "Enter your own details. Entries stay in this session only."}
+                  : "Enter your own details. Engineering entries are saved in this browser and filtered to the active city."}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -669,13 +680,11 @@ export function EntryDialog({
                           className="w-full mt-2"
                         >
                           <option value="">Select asset</option>
-                          {state.entries
-                            .filter((e) => e.kind === "asset")
-                            .map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name}
-                              </option>
-                            ))}
+                          {connectionAssets.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
                         </select>
                       ) : field.options ? (
                         <select
