@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -16,6 +17,7 @@ import { WorkspaceProvider } from "@/components/gridwise/workspace-store";
 import { AuthProvider } from "@/components/gridwise/auth-store";
 import { CityProvider } from "@/components/gridwise/city-store";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { useAppMode } from "@/components/gridwise/app-mode";
 
 function NotFoundComponent() {
   return (
@@ -136,6 +138,14 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const appMode = useAppMode();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const navigate = useRouter();
+  useEffect(() => {
+    if (appMode && (pathname === "/" || pathname === "/judges" || pathname.startsWith("/engineer"))) {
+      void navigate.navigate({ to: "/consumer", replace: true });
+    }
+  }, [appMode, pathname, navigate]);
 
   return (
     <QueryClientProvider client={queryClient}>

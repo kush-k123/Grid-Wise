@@ -1,7 +1,7 @@
 {
   "name": "GridWise",
   "short_name": "GridWise",
-  "start_url": "/",
+  "start_url": "/consumer",
   "scope": "/",
   "display": "standalone",
   "background_color": "#020c12",

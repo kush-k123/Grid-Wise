@@ -155,7 +155,7 @@ function usageComparisonLabel(entry: WorkspaceEntry): string | null {
   return `${comparison.deltaPercent > 0 ? "+" : ""}${comparison.deltaPercent.toFixed(0)}% vs previous saved estimate`;
 }
 
-export function ConsumerOverview() {
+export function ConsumerOverview({ onReplayOnboarding }: { onReplayOnboarding?: () => void } = {}) {
   const { state, appliancesLoading } = useWorkspace();
   const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const [add, setAdd] = useState(false);
@@ -419,6 +419,11 @@ export function ConsumerOverview() {
             )}
           </section>
         </div>
+        {onReplayOnboarding && (
+          <div className="mt-7 md:hidden">
+            <OverviewReplayButton onClick={onReplayOnboarding} />
+          </div>
+        )}
       </div>
       {add && (
         <EntryDialog
@@ -522,6 +527,14 @@ export function ConsumerOverview() {
         </DialogContent>
       </Dialog>
     </AppShell>
+  );
+}
+
+export function OverviewReplayButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button className="min-h-11 w-full md:hidden" variant="outline" onClick={onClick}>
+      View onboarding again
+    </Button>
   );
 }
 

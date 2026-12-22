@@ -25,6 +25,7 @@ import { useAuth } from "./auth-store";
 import { AccountPanel } from "./account-panel";
 import { useConsumerTheme } from "./consumer-theme";
 import { Button } from "@/components/ui/button";
+import { useAppMode } from "./app-mode";
 import {
   Dialog,
   DialogContent,
@@ -51,17 +52,17 @@ export function Brand() {
   );
 }
 export function SiteHeader({ showHomeEnergy = true }: { showHomeEnergy?: boolean } = {}) {
+  const appMode = useAppMode();
   return (
     <header className="site-header">
       <nav className={`site-nav${showHomeEnergy ? "" : " site-nav-centered"}`}>
         <Brand />
         <div className="site-nav-links">
-          <Link to="/" activeOptions={{ exact: true }}>
+          {!appMode && <Link to="/" activeOptions={{ exact: true }}>
             Home
-          </Link>
+          </Link>}
           <Link to="/consumer">Consumer</Link>
-          <Link to="/engineer">Grid Simulator</Link>
-          <Link to="/judges">For Judges</Link>
+          {!appMode && <><Link to="/engineer">Grid Simulator</Link><Link to="/judges">For Judges</Link></>}
         </div>
       </nav>
     </header>
@@ -92,6 +93,7 @@ export function AppShell({
 }) {
   const [dialog, setDialog] = useState<"profile" | "notifications" | null>(null);
   const engineer = mode === "engineer";
+  const appMode = useAppMode();
   const { dataset } = useCity();
   const { profile } = useAuth();
   const consumerTheme = useConsumerTheme();
@@ -117,23 +119,23 @@ export function AppShell({
           </nav>
         </div>
         <div className="sidebar-bottom">
-          {engineer && (
+          {engineer && !appMode && (
             <Link to="/engineer/city" title="City visualization">
               <MapPin size={16} />
               <span>City visualization</span>
             </Link>
           )}
-          <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
+          {!appMode && <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
             <Wrench size={16} />
             <span>
               {engineer ? "Consumer energy" : "Engineering mode"}{" "}
               <ArrowRight size={12} className="inline ml-1" />
             </span>
-          </Link>
-          <Link to="/" title="Back to home">
+          </Link>}
+          {!appMode && <Link to="/" title="Back to home">
             <Home size={16} />
             <span>Back to home</span>
-          </Link>
+          </Link>}
         </div>
       </aside>
       <div className="app-main">
