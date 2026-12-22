@@ -13,10 +13,7 @@ export const MAX_USAGE_TIMES = 100_000;
 export const MAX_USAGE_HOURS = 8_760;
 
 export type OperatingAssumptionSource =
-  | "user-average-power"
-  | "user-duty-cycle"
-  | "default-duty-cycle"
-  | "rated";
+  "user-average-power" | "user-duty-cycle" | "default-duty-cycle" | "rated";
 
 export type OperatingAssumption = {
   /** Estimated average watts used for energy estimates, never a live measurement. */
@@ -71,7 +68,9 @@ const defaultDutyRules: Array<[RegExp, number]> = [
 ];
 
 /** Typical cycling/standby duty cycle for appliance types that rarely draw rated power continuously. */
-export function defaultDutyCyclePercent(entry: Pick<WorkspaceEntry, "name" | "fields">): number | null {
+export function defaultDutyCyclePercent(
+  entry: Pick<WorkspaceEntry, "name" | "fields">,
+): number | null {
   const description = `${entry.fields["presetId"] ?? ""} ${entry.name} ${entry.fields["category"] ?? ""}`;
   const match = defaultDutyRules.find(([pattern]) => pattern.test(description));
   return match ? Math.round(match[1] * 100) : null;

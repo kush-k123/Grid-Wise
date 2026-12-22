@@ -43,10 +43,7 @@ import {
   ratedPowerSourceLabel,
 } from "@/data/appliance-rated-power";
 import { operatingAssumption } from "@/data/appliance-assumptions";
-import {
-  compareApplianceUsage,
-  MAX_USAGE_HISTORY_CHARS,
-} from "@/data/appliance-usage-history";
+import { compareApplianceUsage, MAX_USAGE_HISTORY_CHARS } from "@/data/appliance-usage-history";
 import {
   applianceMonthlyKwh,
   applianceNeedsUsage,
@@ -1155,9 +1152,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                       </p>
                       <div className="saving-bottom flex-wrap items-start gap-4">
                         <div className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium">
-                            Estimated savings
-                          </span>
+                          <span className="block text-xs font-medium">Estimated savings</span>
                           <span className="mt-1 block text-sm font-medium tabular-nums">
                             {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
                             {formatSavingsCost(suggestion.annualCostSaved)}/yr
@@ -1332,7 +1327,9 @@ function GoalCard({
             {effort ? (
               <span className={effort === "Low" ? "badge good" : "badge"}>{effort} effort</span>
             ) : (
-              goal.fields["difficulty"] && <span className="badge">{goal.fields["difficulty"]}</span>
+              goal.fields["difficulty"] && (
+                <span className="badge">{goal.fields["difficulty"]}</span>
+              )
             )}
           </div>
           {goal.fields["applianceName"] && (

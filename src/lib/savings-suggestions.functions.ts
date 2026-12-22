@@ -4,10 +4,7 @@ import { createSavingsSuggestions } from "@/data/savings-suggestions";
 import { validateOperatingAssumptionInputs } from "@/data/appliance-assumptions";
 import { validateRatedPowerFields } from "@/data/appliance-rated-power";
 import { validateUsageFields } from "@/data/appliance-usage-estimate";
-import {
-  MAX_USAGE_HISTORY_CHARS,
-  validateUsageHistoryField,
-} from "@/data/appliance-usage-history";
+import { MAX_USAGE_HISTORY_CHARS, validateUsageHistoryField } from "@/data/appliance-usage-history";
 import type { WorkspaceEntry } from "@/data/workspace";
 
 const applianceSchema = z

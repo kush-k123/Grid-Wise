@@ -23,13 +23,7 @@ export const identificationSchema = z.object({
   category: z.string().max(200).nullable().default(null),
   manufacturer: z.string().max(200).nullable().default(null),
   model: z.string().max(200).nullable().default(null),
-  ratedPowerW: z
-    .number()
-    .finite()
-    .min(0)
-    .max(MAX_RATED_POWER_W)
-    .nullable()
-    .default(null),
+  ratedPowerW: z.number().finite().min(0).max(MAX_RATED_POWER_W).nullable().default(null),
   ratedPowerSource: specValueSourceSchema.default("unknown"),
   annualEnergyKwh: z.number().finite().min(0).nullable().default(null),
   annualEnergySource: specValueSourceSchema.default("unknown"),

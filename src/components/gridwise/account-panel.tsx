@@ -50,8 +50,8 @@ export function AccountPanel() {
         </Button>
       </form>
       <p className="text-xs text-muted-foreground leading-6 border-t border-border pt-4">
-        Your display name, appliances, and saved usage estimate history are stored in this
-        browser. Timers, timer history, goals, and other workspace entries remain session-only.
+        Your display name, appliances, and saved usage estimate history are stored in this browser.
+        Timers, timer history, goals, and other workspace entries remain session-only.
       </p>
     </div>
   );

@@ -71,7 +71,8 @@ function JudgesPage() {
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
                 Lovable is where GridWise’s foundation was built and where it was originally hosted.
                 The project now runs on Vercel and is connected to GitHub for automatic deployments,
-                supporting continued custom development and flexible releases. ChatGPT/Gemini/Claude AI are used as as fundamental part of the development process.
+                supporting continued custom development and flexible releases. ChatGPT/Gemini/Claude
+                AI are used as as fundamental part of the development process.
               </p>
             </section>
             <section className="rounded-lg border border-[var(--hero-line)] p-5">
@@ -84,7 +85,10 @@ function JudgesPage() {
             <section className="rounded-lg border border-[var(--hero-line)] p-5">
               <h3 className="font-semibold">AI features</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
-                Appliance photo recognition and savings suggestions are powered by Gemini 2.5 flash and Gemma 4 via Cloudflare Workers, respectively. ChatGPT, Gemini, and Claude are used for development support and code generation. AI suggestions are checked for structure, safety, and relevance.
+                Appliance photo recognition and savings suggestions are powered by Gemini 2.5 flash
+                and Gemma 4 via Cloudflare Workers, respectively. ChatGPT, Gemini, and Claude are
+                used for development support and code generation. AI suggestions are checked for
+                structure, safety, and relevance.
               </p>
             </section>
             <section className="rounded-lg border border-[var(--hero-line)] p-5">

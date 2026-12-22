@@ -4,10 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { WorkspaceEntry } from "@/data/workspace";
 import { normalizeApplianceFields } from "@/data/workspace";
-import {
-  resolveRatedPowerFields,
-  validateRatedPowerFields,
-} from "@/data/appliance-rated-power";
+import { resolveRatedPowerFields, validateRatedPowerFields } from "@/data/appliance-rated-power";
 import { validateUsageFields } from "@/data/appliance-usage-estimate";
 import { validateOperatingAssumptionInputs } from "@/data/appliance-assumptions";
 import {
@@ -24,30 +21,40 @@ const applianceFieldsSchema = z
   .record(z.string().min(1).max(80), z.string().max(2000))
   .refine((fields) => Object.keys(fields).length <= 50, "Too many appliance fields");
 
-const applianceInput = z.object({
-  id: z.string().uuid(),
-  name: z.string().trim().min(1).max(160),
-  fields: applianceFieldsSchema.transform(normalizeApplianceFields),
-}).superRefine(({ fields }, ctx) => {
-  if (!fields["category"]?.trim())
-    ctx.addIssue({ code: "custom", message: "Category is required", path: ["fields", "category"] });
-  if (fields["room"] === "Other" && !fields["customRoom"]?.trim())
-    ctx.addIssue({ code: "custom", message: "Room name is required", path: ["fields", "customRoom"] });
-  if (!fields["room"])
-    ctx.addIssue({ code: "custom", message: "Room is required", path: ["fields", "room"] });
-  for (const issue of validateRatedPowerFields(fields)) {
-    ctx.addIssue({ code: "custom", message: issue.message, path: ["fields", issue.field] });
-  }
-  for (const issue of validateUsageFields(fields)) {
-    ctx.addIssue({ code: "custom", message: issue.message, path: ["fields", issue.field] });
-  }
-  for (const message of [
-    ...validateOperatingAssumptionInputs(fields),
-    ...validateUsageHistoryField(fields["usageHistory"]),
-  ]) {
-    ctx.addIssue({ code: "custom", message, path: ["fields"] });
-  }
-});
+const applianceInput = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string().trim().min(1).max(160),
+    fields: applianceFieldsSchema.transform(normalizeApplianceFields),
+  })
+  .superRefine(({ fields }, ctx) => {
+    if (!fields["category"]?.trim())
+      ctx.addIssue({
+        code: "custom",
+        message: "Category is required",
+        path: ["fields", "category"],
+      });
+    if (fields["room"] === "Other" && !fields["customRoom"]?.trim())
+      ctx.addIssue({
+        code: "custom",
+        message: "Room name is required",
+        path: ["fields", "customRoom"],
+      });
+    if (!fields["room"])
+      ctx.addIssue({ code: "custom", message: "Room is required", path: ["fields", "room"] });
+    for (const issue of validateRatedPowerFields(fields)) {
+      ctx.addIssue({ code: "custom", message: issue.message, path: ["fields", issue.field] });
+    }
+    for (const issue of validateUsageFields(fields)) {
+      ctx.addIssue({ code: "custom", message: issue.message, path: ["fields", issue.field] });
+    }
+    for (const message of [
+      ...validateOperatingAssumptionInputs(fields),
+      ...validateUsageHistoryField(fields["usageHistory"]),
+    ]) {
+      ctx.addIssue({ code: "custom", message, path: ["fields"] });
+    }
+  });
 
 function stringFields(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -115,10 +122,10 @@ export const listMyAppliances = createServerFn({ method: "GET" })
       .select("id, name, fields")
       .order("created_at", { ascending: true });
     if (error) throw new Error("Could not load your saved appliances");
-  return data.map((row) => {
-    const entry = applianceEntry(row);
-    return { ...entry, fields: normalizeStoredApplianceFields(entry.fields) };
-  });
+    return data.map((row) => {
+      const entry = applianceEntry(row);
+      return { ...entry, fields: normalizeStoredApplianceFields(entry.fields) };
+    });
   });
 
 export const saveMyAppliance = createServerFn({ method: "POST" })

@@ -1,9 +1,6 @@
 import type { WorkspaceEntry } from "./workspace";
 import { applianceRatedPowerSource } from "./appliance-rated-power";
-import {
-  operatingAssumption,
-  type OperatingAssumptionSource,
-} from "./appliance-assumptions";
+import { operatingAssumption, type OperatingAssumptionSource } from "./appliance-assumptions";
 import { compareApplianceUsage } from "./appliance-usage-history";
 import {
   applianceMonthlyKwh,
@@ -68,9 +65,22 @@ export type ElectricityRateDetails = {
   billLabel?: string;
 };
 
+function stripUnsafeGoalCharacters(value: string): string {
+  let cleaned = "";
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    const isControl = code <= 0x1f || code === 0x7f;
+    const isInvisibleOrBidi =
+      (code >= 0x200b && code <= 0x200f) ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069);
+    cleaned += isControl || isInvisibleOrBidi ? " " : character;
+  }
+  return cleaned;
+}
+
 export function sanitizeGoalText(value: string, maxLength: number): string {
-  return value
-    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, " ")
+  return stripUnsafeGoalCharacters(value)
     .replace(/[<>]/g, "")
     .replace(/\s+/g, " ")
     .trim()
@@ -306,11 +316,7 @@ function calculateTimeSavings(
   const monthlyTimeSavedHours = savedPerUseHours * monthlyUses;
   if (monthlyTimeSavedHours <= 0) return null;
   const timeSavedPeriod =
-    schedule.frequency === "daily"
-      ? "day"
-      : schedule.frequency === "weekly"
-        ? "week"
-        : "month";
+    schedule.frequency === "daily" ? "day" : schedule.frequency === "weekly" ? "week" : "month";
   const timeSavedPerPeriodHours =
     timeSavedPeriod === "day"
       ? dailyTimeSavedHours
@@ -358,6 +364,11 @@ function classifyImpact(
 
 function effortToDifficulty(effort: GoalEffort): SavingsSuggestion["difficulty"] {
   return effort === "Low" ? "Easy" : "Moderate";
+}
+
+function roundCurrency(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 function computePriorityScore(
@@ -454,9 +465,36 @@ function buildActionPlan(params: {
   const isEntertainment =
     /\b(television|\btv\b|gaming|console|desktop|computer|monitor|media)\b/i.test(descriptor);
   const isLightOrFan = /\b(light|lamp|fan|ceiling fan)\b/i.test(descriptor);
-  const isHeavyUtility = /\b(pool|hot tub|spa|ev charger|electric vehicle|welder|compressor|pump)\b/i.test(
-    descriptor,
-  );
+  const isHeavyUtility =
+    /\b(pool|hot tub|spa|ev charger|electric vehicle|welder|compressor|pump)\b/i.test(descriptor);
+  const isCycleAppliance =
+    /\b(dishwasher|washing machine|clothes washer|washer|clothes dryer|tumble dryer|electric dryer|gas dryer|dryer)\b/i.test(
+      descriptor,
+    );
+
+  // Cycle appliances with at least weekly saved use can target one fewer cycle
+  // each week; this scales with the saved monthly energy instead of cutting
+  // every cycle's runtime by the default percentage.
+  if (
+    energySource === "usage-pattern" &&
+    schedule &&
+    isCycleAppliance &&
+    monthlyUses >= WEEKS_PER_MONTH - 1e-9
+  ) {
+    const cyclesSaved = WEEKS_PER_MONTH;
+    const monthlyKwhSaved = Math.min(energyKwh, (energyKwh / monthlyUses) * cyclesSaved);
+    if (!Number.isFinite(monthlyKwhSaved) || monthlyKwhSaved <= 0) return null;
+    return {
+      actionKey: "cycle-appliance-weekly-cycle-reduction",
+      title: `Run ${appliance.name} one fewer cycle each week`,
+      detail: `Reducing the saved cycle frequency by one cycle each week directly reduces estimated electricity use for ${appliance.name}.`,
+      effort: "Medium",
+      monthlyKwhSaved,
+      assumption: `Estimate uses your saved pattern of ${monthlyUses.toFixed(1)} cycles per month and assumes one fewer cycle each week; not a measured or guaranteed saving.`,
+      rationale: `${appliance.name} uses an estimated ${formatKwh(energyKwh)} kWh/mo${shareNote} across ${monthlyUses.toFixed(1)} cycles/mo${wattsNote}. Fewer cycles proportionally reduce estimated cycle energy.`,
+      ...noTimeSavings(),
+    };
+  }
 
   // Runtime or cycle-duration schedules: derive a per-use time reduction from
   // the saved runtime and convert it to daily, weekly and monthly totals.
@@ -619,10 +657,7 @@ function buildActionPlan(params: {
     schedule.energyPerCycleKwh > 0
   ) {
     const monthlyCyclesSaved = monthlyUses * EFFECTIVE_USAGE_REDUCTION_FRACTION;
-    const monthlyKwhSaved = Math.min(
-      energyKwh,
-      schedule.energyPerCycleKwh * monthlyCyclesSaved,
-    );
+    const monthlyKwhSaved = Math.min(energyKwh, schedule.energyPerCycleKwh * monthlyCyclesSaved);
     if (!Number.isFinite(monthlyKwhSaved) || monthlyKwhSaved <= 0) return null;
     const periodWord =
       schedule.frequency === "daily" ? "day" : schedule.frequency === "weekly" ? "week" : "month";
@@ -646,7 +681,11 @@ function buildActionPlan(params: {
   const baseAssumption = `Planning estimate assumes a ${planningPercent}% reduction from the saved ${energyKwh.toFixed(2)} kWh monthly estimate; it is not a measured or guaranteed saving.`;
   const planningTimeFields = noTimeSavings();
 
-  if (/\b(clothes dryer|tumble dryer|dryer)\b/i.test(descriptor) || /\b(washing machine|clothes washer|washer)\b/i.test(descriptor) || /\bdishwasher\b/i.test(descriptor)) {
+  if (
+    /\b(clothes dryer|tumble dryer|dryer)\b/i.test(descriptor) ||
+    /\b(washing machine|clothes washer|washer)\b/i.test(descriptor) ||
+    /\bdishwasher\b/i.test(descriptor)
+  ) {
     return {
       actionKey: "entered-consolidate-loads",
       title: `Consolidate ${appliance.name} loads to cut ${planningPercent}%`,
@@ -755,8 +794,8 @@ export function createSavingsSuggestions(
 
     if (!plan || !Number.isFinite(plan.monthlyKwhSaved) || plan.monthlyKwhSaved <= 0) return [];
 
-    const monthlyCostSaved = plan.monthlyKwhSaved * electricityRate;
-    const annualCostSaved = monthlyCostSaved * 12;
+    const monthlyCostSaved = roundCurrency(plan.monthlyKwhSaved * electricityRate);
+    const annualCostSaved = roundCurrency(monthlyCostSaved * 12);
 
     if (
       !includeLowValue &&
