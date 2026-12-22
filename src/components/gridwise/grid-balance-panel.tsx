@@ -23,20 +23,31 @@ export function GridBalancePanel() {
   if (result.issues.length === 0 && result.generationMw === 0 && result.loadMw === 0) return null;
 
   const stats: [string, string][] = [
-    ["Generation capacity", `${fmt(result.generationMw)} MW`],
+    ["Installed generation", `${fmt(result.installedGenerationMw)} MW`],
+    ["Available generation", `${fmt(result.availableGenerationMw)} MW`],
+    ["Dispatched generation", `${fmt(result.dispatchedGenerationMw)} MW`],
+    ["Solar available", `${fmt(result.solarAvailableMw)} MW`],
+    ["Solar curtailed", `${fmt(result.renewableCurtailmentMw)} MW`],
+    ["Battery power", `${fmt(result.batteryPowerMw)} MW`],
+    ["Battery energy", `${fmt(result.batteryEnergyMwh)} MWh`],
+    [
+      "Battery discharge / charge",
+      `${fmt(result.batteryDischargeMw)} / ${fmt(result.batteryChargeMw)} MW`,
+    ],
     ["Demand", `${fmt(result.loadMw)} MW`],
-    ["Margin", `${result.marginMw >= 0 ? "+" : ""}${fmt(result.marginMw)} MW`],
+    ["Served demand", `${fmt(result.servedLoadMw)} MW`],
+    ["Unserved demand", `${fmt(result.unservedLoadMw)} MW`],
+    ["Generation margin", `${result.marginMw >= 0 ? "+" : ""}${fmt(result.marginMw)} MW`],
     [
       "Reserve margin",
       result.reserveRatio === null ? "n/a" : `${Math.round((result.reserveRatio - 1) * 100)}%`,
     ],
-    ["Unserved demand", `${fmt(result.unservedLoadMw)} MW`],
   ];
 
   return (
     <section className="mt-10">
       <PanelTitle title="Grid balance" description={ANALYSIS_NOTE} />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
         {stats.map(([label, value]) => (
           <div className="panel" key={label}>
             <p className="text-xs text-muted-foreground">{label}</p>
@@ -44,6 +55,18 @@ export function GridBalancePanel() {
           </div>
         ))}
       </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Demand breakdown: residential {fmt(result.loadByType.residentialMw)} MW · commercial{" "}
+        {fmt(result.loadByType.commercialMw)} MW · industrial {fmt(result.loadByType.industrialMw)}{" "}
+        MW · other {fmt(result.loadByType.otherMw)} MW.
+      </p>
+      <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+        Installed capacities, loads, efficiencies and limits are user-provided; available,
+        dispatched, served and unserved values are calculated. Defaults are labeled assumptions, not
+        measurements. Modeled losses: {fmt(result.lossesMw)} MW (lossless DC approximation);
+        power-balance residual {result.balanceResidualMw.toExponential(2)} MW.
+        {!result.converged && " The solver reported a convergence or numerical check issue."}
+      </p>
       <ul className="mt-4 space-y-2">
         {result.issues.length === 0 ? (
           <li className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -66,6 +89,16 @@ export function GridBalancePanel() {
           ))
         )}
       </ul>
+      {result.assumptions.length > 0 && (
+        <details className="mt-3 text-xs text-muted-foreground">
+          <summary className="cursor-pointer">Model assumptions and defaults</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {result.assumptions.map((assumption) => (
+              <li key={assumption}>{assumption}</li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }
