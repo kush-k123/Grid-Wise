@@ -194,7 +194,7 @@ export function AppliancePhotoScan({
   return (
     <section className="panel">
       <div
-        className={`upload-area h-auto! min-h-44 px-4 py-5 ${drag ? "ring-2 ring-primary" : ""}`}
+        className={`upload-area h-auto! min-h-44 px-4 py-5 ${drag ? "ring-2 ring-primary" : ""} ${!mobileStandalone ? "[&_svg]:text-[#A78BFA] [&_svg]:hover:text-[#A78BFA] [&_svg]:focus-visible:text-[#A78BFA]" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
           setDrag(true);
@@ -213,7 +213,7 @@ export function AppliancePhotoScan({
             className="h-24 w-32 object-contain rounded-md"
           />
         ) : (
-          <UploadCloud size={30} className={mobileStandalone ? "text-[#A78BFA]" : "text-success"} />
+          <UploadCloud size={30} className="text-[#A78BFA] hover:text-[#A78BFA] focus-visible:text-[#A78BFA]" />
         )}
         <div>
           <h2 className="max-w-full break-words text-sm">

@@ -68,6 +68,7 @@ import {
   type SavingsSuggestion,
 } from "@/data/savings-suggestions";
 import { getSavingsSuggestions } from "@/lib/savings-suggestions.functions";
+import { APPLIANCE_COLOR_PALETTE, getPersistentApplianceColors } from "@/data/appliance-colors";
 
 const SAVINGS_APPLIANCE_FIELD_KEYS = [
   "category",
@@ -116,29 +117,32 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const applianceBreakdownPalette = [
-  "#60A5FA",
-  "#5EEAD4",
-  "#E879F9",
-  "#D4D4D8",
-  "#34D399",
-  "#A78BFA",
-  "#FBBF24",
-  "#FB7185",
-  "#38BDF8",
-  "#E11D48",
-  "#6366F1",
-  "#A16207",
-];
-const mobileBreakdownPalette = ["#A78BFA", "#60A5FA", "#5EEAD4", "#E879F9", "#D4D4D8"];
+function categoryColor(category: string): string {
+  const normalized = category.trim().toLowerCase() || "uncategorized";
+  let hash = 2166136261;
+  for (let index = 0; index < normalized.length; index += 1) {
+    hash ^= normalized.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  const categoryPalette = [
+    "#60A5FA",
+    "#5EEAD4",
+    "#E879F9",
+    "#D4D4D8",
+    "#34D399",
+    "#A78BFA",
+    "#FBBF24",
+    "#FB7185",
+    "#38BDF8",
+    "#E11D48",
+    "#6366F1",
+    "#A16207",
+  ];
+  return categoryPalette[(hash >>> 0) % categoryPalette.length] ?? categoryPalette[0]!;
+}
 
 function applianceBreakdownColors(applianceIds: string[]): Map<string, string> {
-  const colors = new Map<string, string>();
-  [...new Set(applianceIds)].sort().forEach((id, index) => {
-    const color = applianceBreakdownPalette[index] ?? `hsl(${(index * 137.508) % 360} 68% 52%)`;
-    colors.set(id, color);
-  });
-  return colors;
+  return new Map(Object.entries(getPersistentApplianceColors(applianceIds)));
 }
 
 function sharePercent(value: number, total: number): number {
@@ -182,6 +186,15 @@ export function ConsumerOverview() {
     [state.entries],
   );
   const estimated = appliances.filter((appliance) => applianceMonthlyKwh(appliance) !== null);
+  const overviewApplianceColors = useMemo(
+    () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
+    [appliances],
+  );
+  const applianceSlices = estimated.map((appliance) => ({
+    id: appliance.id,
+    name: appliance.name,
+    kwh: applianceMonthlyKwh(appliance)?.kwh ?? 0,
+  }));
   const missing = appliances.length - estimated.length;
   const total = totalMonthlyKwh(appliances);
   const groups = useMemo(() => {
@@ -204,7 +217,7 @@ export function ConsumerOverview() {
     }));
   }, [appliances]);
   const groupColors = useMemo(
-    () => applianceBreakdownColors(groups.map((group) => group.name)),
+    () => new Map(groups.map((group) => [group.name, categoryColor(group.name)])),
     [groups],
   );
   const currentType =
@@ -220,12 +233,19 @@ export function ConsumerOverview() {
     if (appliancesLoading) {
       return (
         <AppShell mode="consumer" title="Overview">
-          <main className="page-content mobile-overview mobile-overview-loading" aria-busy="true" aria-label="Loading saved home energy">
+          <main
+            className="page-content mobile-overview mobile-overview-loading"
+            aria-busy="true"
+            aria-label="Loading saved home energy"
+          >
             <div className="mobile-loading-line" />
             <div className="mobile-loading-line mobile-loading-title" />
             <div className="mobile-loading-line mobile-loading-subtitle" />
             <section className="mobile-hero-energy mobile-loading-hero" />
-            <section className="mobile-card mobile-loading-card"><div className="mobile-loading-line" /><div className="mobile-loading-chart" /></section>
+            <section className="mobile-card mobile-loading-card">
+              <div className="mobile-loading-line" />
+              <div className="mobile-loading-chart" />
+            </section>
           </main>
         </AppShell>
       );
@@ -274,7 +294,7 @@ export function ConsumerOverview() {
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
-                          data={groups}
+                          data={applianceSlices}
                           dataKey="kwh"
                           nameKey="name"
                           innerRadius={42}
@@ -283,10 +303,13 @@ export function ConsumerOverview() {
                           stroke="none"
                           isAnimationActive={false}
                         >
-                          {groups.map((group, index) => (
+                          {applianceSlices.map((appliance) => (
                             <Cell
-                              key={group.name}
-                              fill={mobileBreakdownPalette[index % mobileBreakdownPalette.length]}
+                              key={appliance.id}
+                              fill={
+                                overviewApplianceColors.get(appliance.id) ??
+                                APPLIANCE_COLOR_PALETTE[0]
+                              }
                             />
                           ))}
                         </Pie>
@@ -299,16 +322,17 @@ export function ConsumerOverview() {
                     </div>
                   </div>
                   <div className="mobile-legend">
-                    {groups.slice(0, 5).map((group, index) => (
-                      <div key={group.name}>
+                    {applianceSlices.slice(0, 5).map((appliance) => (
+                      <div key={appliance.id}>
                         <i
                           style={{
                             background:
-                              mobileBreakdownPalette[index % mobileBreakdownPalette.length],
+                              overviewApplianceColors.get(appliance.id) ??
+                              APPLIANCE_COLOR_PALETTE[0],
                           }}
                         />
-                        <span>{group.name}</span>
-                        <b>{formatKwh(group.kwh)}</b>
+                        <span>{appliance.name}</span>
+                        <b>{formatKwh(appliance.kwh)}</b>
                       </div>
                     ))}
                   </div>
@@ -326,7 +350,9 @@ export function ConsumerOverview() {
               <h2>Review appliance usage</h2>
               <p>Check the usage assumptions behind your monthly estimate.</p>
             </div>
-            <span className="mobile-see-why">See why <ArrowRight size={16} /></span>
+            <span className="mobile-see-why">
+              See why <ArrowRight size={16} />
+            </span>
           </Link>
           {goals.length > 0 && (
             <section className="mobile-card">
@@ -496,7 +522,7 @@ export function ConsumerOverview() {
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
-                        data={groups}
+                        data={applianceSlices}
                         dataKey="kwh"
                         nameKey="name"
                         innerRadius={48}
@@ -505,10 +531,13 @@ export function ConsumerOverview() {
                         stroke="none"
                         isAnimationActive={false}
                       >
-                        {groups.map((group) => (
+                        {applianceSlices.map((appliance) => (
                           <Cell
-                            key={group.name}
-                            fill={groupColors.get(group.name) ?? applianceBreakdownPalette[0]}
+                            key={appliance.id}
+                            fill={
+                              overviewApplianceColors.get(appliance.id) ??
+                              APPLIANCE_COLOR_PALETTE[0]
+                            }
                           />
                         ))}
                       </Pie>
@@ -524,21 +553,23 @@ export function ConsumerOverview() {
                   Estimates from your usage patterns and saved appliance data
                 </p>
                 <div className="mt-3 space-y-2">
-                  {groups.slice(0, 4).map((group) => (
+                  {applianceSlices.slice(0, 4).map((appliance) => (
                     <div
-                      key={group.name}
+                      key={appliance.id}
                       className="flex items-center justify-between gap-2 text-xs"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <i
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{
-                            background: groupColors.get(group.name) ?? applianceBreakdownPalette[0],
+                            background:
+                              overviewApplianceColors.get(appliance.id) ??
+                              APPLIANCE_COLOR_PALETTE[0],
                           }}
                         />
-                        <span className="truncate">{group.applianceNames.join(", ")}</span>
+                        <span className="truncate">{appliance.name}</span>
                       </span>
-                      <span className="shrink-0 tabular-nums">{formatKwh(group.kwh)} kWh</span>
+                      <span className="shrink-0 tabular-nums">{formatKwh(appliance.kwh)} kWh</span>
                     </div>
                   ))}
                 </div>
@@ -652,7 +683,7 @@ export function ConsumerOverview() {
                           key={group.name}
                           fill={
                             group.name === currentType
-                              ? (groupColors.get(group.name) ?? applianceBreakdownPalette[0])
+                              ? (groupColors.get(group.name) ?? APPLIANCE_COLOR_PALETTE[0])
                               : "#9CA3AF"
                           }
                           className="cursor-pointer"
@@ -691,7 +722,7 @@ export function ConsumerOverview() {
                           className="h-3 w-3 shrink-0 rounded-full"
                           style={{
                             background: active
-                              ? (groupColors.get(group.name) ?? applianceBreakdownPalette[0])
+                              ? (groupColors.get(group.name) ?? APPLIANCE_COLOR_PALETTE[0])
                               : "#9CA3AF",
                           }}
                         />
@@ -746,6 +777,10 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
   const [dialog, setDialog] = useState<"new" | WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const appliances = state.entries.filter((e) => e.kind === "appliance");
+  const applianceColors = useMemo(
+    () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
+    [appliances],
+  );
   const applianceTotalKwh = totalMonthlyKwh(appliances);
   const electricityRate = electricityRateDetails(state.entries).rate;
   const filtered = appliances.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()));
@@ -759,7 +794,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
           title="My appliances"
           description="Keep track of the appliances in your home. Your inventory is saved in this browser."
           action={
-            (!mobileStandalone || appliances.length > 0) ? (
+            !mobileStandalone || appliances.length > 0 ? (
               <Button onClick={() => setDialog("new")} disabled={appliancesLoading}>
                 <Plus />
                 Add appliance
@@ -817,14 +852,30 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                   const watts = ratedWatts(appliance);
                   const assumption = operatingAssumption(appliance);
                   return (
-                    <details className="mobile-card mobile-appliance-card" key={appliance.id} open={appliances.indexOf(appliance) === 0}>
+                    <details
+                      className="mobile-card mobile-appliance-card"
+                      key={appliance.id}
+                      open={appliances.indexOf(appliance) === 0}
+                    >
                       <summary className="mobile-appliance-summary">
-                        <i style={{ background: mobileBreakdownPalette[appliances.indexOf(appliance) % mobileBreakdownPalette.length] }} />
+                        <i
+                          style={{
+                            background:
+                              applianceColors.get(appliance.id) ?? APPLIANCE_COLOR_PALETTE[0],
+                          }}
+                        />
                         <div className="mobile-appliance-summary-copy">
                           <h2>{appliance.name}</h2>
-                          <p>{appliance.fields["category"]?.trim() || applianceRoom(appliance.fields) || "Appliance"}</p>
+                          <p>
+                            {appliance.fields["category"]?.trim() ||
+                              applianceRoom(appliance.fields) ||
+                              "Appliance"}
+                          </p>
                         </div>
-                        <span className="mobile-summary-stat">{energy ? `${formatKwh(energy.kwh)} kWh` : "— kWh"}<small>estimated</small></span>
+                        <span className="mobile-summary-stat">
+                          {energy ? `${formatKwh(energy.kwh)} kWh` : "— kWh"}
+                          <small>estimated</small>
+                        </span>
                         <ChevronDown size={17} className="mobile-expand-icon" />
                       </summary>
                       <div className="mobile-appliance-stats">
@@ -842,7 +893,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                         </div>
                       </div>
                       <p className="mobile-assumption">
-                        Rated power: {watts !== null ? `${watts} W` : "Not provided"} · {" "}
+                        Rated power: {watts !== null ? `${watts} W` : "Not provided"} ·{" "}
                         {assumption?.label ||
                           (energy
                             ? energySourceLabel(energy.source)
@@ -859,7 +910,9 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                       >
                         <Clock3 size={15} /> Update usage
                       </Button>
-                      <div className="mobile-appliance-actions"><EntryActions entry={appliance} onEdit={setDialog} /></div>
+                      <div className="mobile-appliance-actions">
+                        <EntryActions entry={appliance} onEdit={setDialog} />
+                      </div>
                     </details>
                   );
                 })}
@@ -1003,8 +1056,8 @@ export function BreakdownPage() {
   const missing = appliances.filter((appliance) => applianceMonthlyKwh(appliance) === null);
   const total = rows.reduce((sum, row) => sum + row.energy.kwh, 0);
   const applianceColors = useMemo(
-    () => applianceBreakdownColors(rows.map((row) => row.appliance.id)),
-    [rows],
+    () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
+    [appliances],
   );
   return (
     <AppShell mode="consumer" title="Energy Breakdown">
@@ -1085,8 +1138,7 @@ export function BreakdownPage() {
                             <Cell
                               key={row.appliance.id}
                               fill={
-                                applianceColors.get(row.appliance.id) ??
-                                applianceBreakdownPalette[0]
+                                applianceColors.get(row.appliance.id) ?? APPLIANCE_COLOR_PALETTE[0]
                               }
                             />
                           ))}
@@ -1111,7 +1163,7 @@ export function BreakdownPage() {
                     {rows.map((row) => {
                       const share = sharePercent(row.energy.kwh, total);
                       const color =
-                        applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0];
+                        applianceColors.get(row.appliance.id) ?? APPLIANCE_COLOR_PALETTE[0];
                       return (
                         <div key={row.appliance.id}>
                           <div className="flex items-center justify-between gap-3 text-xs">
@@ -1327,7 +1379,11 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   return (
-    <AppShell mode="consumer" title={mobileStandalone ? "Savings Opportunities" : "Insights"} embedded={embedded}>
+    <AppShell
+      mode="consumer"
+      title={mobileStandalone ? "Savings Opportunities" : "Insights"}
+      embedded={embedded}
+    >
       <div
         id={embedded ? "savings" : undefined}
         className={embedded ? "scroll-mt-6" : "page-content"}
@@ -1381,8 +1437,8 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
           title={mobileStandalone ? "Savings opportunities" : "Insights"}
           description="Estimated ways to reduce electricity use and track the changes as goals."
           action={
-            <Button variant="outline" onClick={() => setCreatingGoal(true)}>
-              <Target /> Create a goal
+            <Button onClick={() => setCreatingGoal(true)}>
+              <Plus /> New goal
             </Button>
           }
         />
@@ -1772,7 +1828,16 @@ export function GoalsPage({ embedded = false }: { embedded?: boolean }) {
         id={embedded ? "goals" : undefined}
         className={embedded ? "scroll-mt-6" : "page-content"}
       >
-        {mobileStandalone && <><p className="mobile-date-label">{new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date())}</p><h1 className="mobile-page-title">Goals</h1></>}
+        {mobileStandalone && (
+          <>
+            <p className="mobile-date-label">
+              {new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(
+                new Date(),
+              )}
+            </p>
+            <h1 className="mobile-page-title">Goals</h1>
+          </>
+        )}
         <PageHeading
           title="Your goals"
           description="Track the savings opportunities you chose from the Savings tab."

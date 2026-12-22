@@ -12,7 +12,9 @@ function readMode(): DisplayMode {
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
   return {
     app: standalone,
-    mobile: standalone && window.matchMedia?.("(max-width: 767px)").matches === true,
+    // The installed app keeps its app shell at every viewport size. Its CSS
+    // adapts the contents to portrait and landscape independently.
+    mobile: standalone,
   };
 }
 
@@ -29,7 +31,6 @@ function subscribe(listener: () => void) {
   if (!observing && typeof window !== "undefined") {
     observing = true;
     window.matchMedia?.("(display-mode: standalone)").addEventListener?.("change", refreshMode);
-    window.matchMedia?.("(max-width: 767px)").addEventListener?.("change", refreshMode);
     window.addEventListener("resize", refreshMode);
   }
   return () => {
@@ -39,7 +40,6 @@ function subscribe(listener: () => void) {
       window
         .matchMedia?.("(display-mode: standalone)")
         .removeEventListener?.("change", refreshMode);
-      window.matchMedia?.("(max-width: 767px)").removeEventListener?.("change", refreshMode);
       window.removeEventListener("resize", refreshMode);
     }
   };
