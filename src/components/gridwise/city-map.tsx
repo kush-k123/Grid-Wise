@@ -1,5 +1,5 @@
 import { lazy, Suspense, memo, useMemo, useRef, useState } from "react";
-import { ClientOnly } from "@tanstack/react-router";
+import { ClientOnly, Link } from "@tanstack/react-router";
 import {
   ExternalLink,
   Layers,
@@ -218,9 +218,12 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
         <div>
           <h2>
             {dataset.city.name}{" "}
-            <span className="text-muted-foreground font-normal">/ Electricity map</span>
+            <span className="text-muted-foreground font-normal">/ Geographic city map</span>
           </h2>
-          <p>{((dataset.radius * 2) / 1000).toFixed(1)} km neighborhood · Public mapping</p>
+          <p>
+            {((dataset.radius * 2) / 1000).toFixed(1)} km neighborhood · Public mapping ·
+            Illustrative geography, not calculated power flow
+          </p>
         </div>
         <div className="grid-view-tools">
           <div className="grid-segment" role="group" aria-label="Map view">
@@ -275,7 +278,7 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
           ["Buildings mapped", buildings.length],
           ["Connected destinations", stats.destinations],
           ["Mapped power assets", powers.length],
-          ["Disabled by scenario", display.disabled],
+          ["Illustrative paths hidden by scenario", display.disabled],
         ].map(([label, value]) => (
           <div key={label}>
             <strong>{value}</strong>
@@ -283,6 +286,11 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
           </div>
         ))}
       </div>
+      <p className="grid-note" role="note" data-map-illustrative-note>
+        Illustrative geographic map: feeder paths are conceptual, building links are not verified
+        electrical connections, and building usage is unknown unless mapped. This map does not
+        represent measured utility power flow or invent substations or consumption.
+      </p>
       <div className="workspace city-electricity-workspace">
         <section
           className="network-work"
@@ -294,7 +302,10 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
             <Zap size={16} />
             <div>
               <strong>{sourceName}</strong>
-              <span>{activeScenario?.name || "Baseline"} · Illustrative flow, not live</span>
+              <span>
+                {activeScenario?.name || "Baseline"} · Illustrative path styling only, not
+                calculated power flow
+              </span>
             </div>
           </div>
           {view === "3D" ? (
@@ -668,6 +679,9 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                 <p className="grid-note" aria-live="polite">
                   {display.description}
                 </p>
+                <Link to="/engineer/power-flow" className="grid-source-link">
+                  Inspect calculated Power Flow <ExternalLink size={12} />
+                </Link>
               </div>
               <div className="grid-panel-section">
                 <h3 className="grid-section-title">Drawn connections</h3>

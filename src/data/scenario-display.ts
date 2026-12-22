@@ -55,7 +55,7 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
       : "";
   let paths = flow.paths;
   let speed = 1;
-  let description = "Baseline illustration";
+  let description = "Illustrative map styling only (baseline); not calculated power flow.";
   if (
     scenario &&
     ["Generator outage", "Transmission line outage", "Transformer overload"].includes(type || "")
@@ -63,19 +63,20 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
     const removed = Math.round(paths.length * fraction);
     const hit = affectedIndices(flow, removed, scope);
     paths = paths.filter((_, i) => !hit.has(i));
-    description = `${removed} illustrative connections disabled in a region around the provider connection; not a predicted outage.${areaText}${durationText}`;
+    description = `${removed} illustrative map paths hidden around the provider connection; this is map styling only, not a predicted outage or calculated line outage.${areaText}${durationText}`;
   } else if (
     scenario &&
     ["Heat wave", "Demand surge", "Increased EV adoption"].includes(type || "")
   ) {
     speed = 1 + fraction * 2;
-    description = "Faster moving markers illustrate increased demand, not measured load.";
+    description =
+      "Faster illustrative map markers are styling only; they do not show calculated demand or power flow.";
   } else if (scenario && type === "Increased solar generation") {
     const hit = affectedIndices(flow, Math.round(paths.length * fraction), scope);
     paths = paths.map((path, i) =>
       hit.has(i) ? { ...path, points: [...path.points].reverse() } : path,
     );
-    description = `Selected paths run from buildings toward the provider; solar installations are not verified.${areaText}${durationText}`;
+    description = `Selected map paths reverse as illustration only; solar installations are not verified and this is not calculated power flow.${areaText}${durationText}`;
   } else if (scenario && type === "Battery deployment") {
     const hit = affectedIndices(flow, Math.round(paths.length * fraction), scope);
     paths = paths.map((path, i) => {
@@ -84,9 +85,10 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
       const start: [number, number] = [end[0] - 25, end[1] - 25];
       return { ...path, points: [start, [start[0], end[1]] as [number, number], end] };
     });
-    description = `Short local paths illustrate battery support; storage locations are conceptual.${areaText}${durationText}`;
+    description = `Short local map paths are illustrative styling only; storage locations are conceptual and this is not calculated power flow.${areaText}${durationText}`;
   } else if (scenario)
-    description = "This scenario has no defined visual effect. Choose a supported scenario type.";
+    description =
+      "This scenario has no defined illustrative map styling; inspect Power Flow for calculated electrical effects.";
   return {
     flow: { ...flow, paths, animationSpeed: speed },
     intensity,

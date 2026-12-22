@@ -1,10 +1,29 @@
 import type { WorkspaceEntry } from "./workspace";
 
 export const SAMPLE_PREFIX = "sample-";
+const CITY_SAMPLE_PREFIX = `${SAMPLE_PREFIX}city-`;
 
 type City = { id: number; name: string };
 
+export function sampleGridPrefix(cityId?: string | number | null): string {
+  if (cityId === null || cityId === undefined) return SAMPLE_PREFIX;
+  const normalized = String(cityId).trim();
+  return normalized ? `${CITY_SAMPLE_PREFIX}${normalized}-` : SAMPLE_PREFIX;
+}
+
+export function isSampleGridEntryForCity(
+  entryId: string,
+  cityId?: string | number | null,
+): boolean {
+  const normalized = cityId === null || cityId === undefined ? "" : String(cityId).trim();
+  if (!normalized) {
+    return entryId.startsWith(SAMPLE_PREFIX) && !entryId.startsWith(CITY_SAMPLE_PREFIX);
+  }
+  return entryId.startsWith(sampleGridPrefix(normalized));
+}
+
 export function createSampleGrid(city?: City): WorkspaceEntry[] {
+  const prefix = sampleGridPrefix(city?.id);
   const where: Record<string, string> = city
     ? { cityId: String(city.id), cityName: city.name }
     : {};
@@ -15,7 +34,7 @@ export function createSampleGrid(city?: City): WorkspaceEntry[] {
     voltage: string,
     extra: Record<string, string> = {},
   ): WorkspaceEntry => ({
-    id: `${SAMPLE_PREFIX}asset-${key}`,
+    id: `${prefix}asset-${key}`,
     kind: "asset",
     name,
     fields: { type, voltage, ...extra, ...where },
@@ -29,12 +48,12 @@ export function createSampleGrid(city?: City): WorkspaceEntry[] {
     lengthKm: number,
     voltage = "230",
   ): WorkspaceEntry => ({
-    id: `${SAMPLE_PREFIX}conn-${key}`,
+    id: `${prefix}conn-${key}`,
     kind: "connection",
     name,
     fields: {
-      from: `${SAMPLE_PREFIX}asset-${from}`,
-      to: `${SAMPLE_PREFIX}asset-${to}`,
+      from: `${prefix}asset-${from}`,
+      to: `${prefix}asset-${to}`,
       voltage,
       ratingMw: String(ratingMw),
       lengthKm: String(lengthKm),
@@ -49,7 +68,7 @@ export function createSampleGrid(city?: City): WorkspaceEntry[] {
     intensity: number,
     duration: number,
   ): WorkspaceEntry => ({
-    id: `${SAMPLE_PREFIX}scenario-${key}`,
+    id: `${prefix}scenario-${key}`,
     kind: "scenario",
     name,
     fields: {
@@ -103,12 +122,19 @@ export function createSampleGrid(city?: City): WorkspaceEntry[] {
     link("sd", "Downtown service", "xca", "downtown", 75, 1, "12"),
     link("si", "Industrial service", "xcb", "industry", 55, 1, "12"),
     scenario("heat", "Heat wave +35%", "Heat wave", "All areas", 35, 6),
-    scenario("plant-out", "Gas plant outage", "Generator outage", "Gas Plant", 100, 4),
+    scenario(
+      "plant-out",
+      "Gas plant outage",
+      "Generator outage",
+      `asset:${prefix}asset-plant`,
+      100,
+      4,
+    ),
     scenario(
       "tie-out",
       "North-Central tie lost",
       "Transmission line outage",
-      "North-Central",
+      `connection:${prefix}conn-n-c`,
       100,
       3,
     ),

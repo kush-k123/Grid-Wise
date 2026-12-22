@@ -1,24 +1,12 @@
-import { useMemo } from "react";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
-import { analyzeGrid, ANALYSIS_NOTE } from "@/data/grid-balance";
+import { ANALYSIS_NOTE } from "@/data/grid-balance";
 import { PanelTitle } from "./shared";
-import { useCity } from "./city-store";
-import { useWorkspace } from "./workspace-store";
+import { useGridScenario } from "./use-grid-scenario";
 
 const fmt = (n: number) => Number(n.toFixed(2)).toString();
 
 export function GridBalancePanel() {
-  const { state } = useWorkspace();
-  const { dataset } = useCity();
-  const result = useMemo(() => {
-    const inCity = (fields: Record<string, string>) =>
-      !dataset ? !fields["cityId"] : fields["cityId"] === String(dataset.city.id);
-    return analyzeGrid(
-      state.entries.filter(
-        (e) => (e.kind === "asset" || e.kind === "connection") && inCity(e.fields),
-      ),
-    );
-  }, [state.entries, dataset]);
+  const { balance: result, scenario, applied } = useGridScenario();
 
   if (result.issues.length === 0 && result.generationMw === 0 && result.loadMw === 0) return null;
 
@@ -47,7 +35,12 @@ export function GridBalancePanel() {
   return (
     <section className="mt-10">
       <PanelTitle title="Grid balance" description={ANALYSIS_NOTE} />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
+      {scenario && (
+        <p className="mt-3 text-xs text-muted-foreground" role="status">
+          Active scenario: {scenario.name} · {applied.note}
+        </p>
+      )}
+      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
         {stats.map(([label, value]) => (
           <div className="panel" key={label}>
             <p className="text-xs text-muted-foreground">{label}</p>

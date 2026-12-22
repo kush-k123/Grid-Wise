@@ -7,6 +7,7 @@ import { EntryDialog } from "./entry-dialog";
 import { useWorkspace } from "./workspace-store";
 import { PanelTitle } from "./shared";
 import { useCity } from "./city-store";
+import { eligibleConnectionAssets, isEntryInCity } from "@/data/city-scope";
 export function EmptyState({
   icon: Icon,
   title,
@@ -85,15 +86,17 @@ export function EntriesList({
   description: string;
 }) {
   const { state, activeScenarioId, setActiveScenarioId } = useWorkspace();
-  const { dataset } = useCity();
+  const { dataset, city } = useCity();
+  const activeCity = dataset?.city ?? city;
   const [dialog, setDialog] = useState<"new" | WorkspaceEntry | null>(null);
+  const networkKind = ["asset", "connection", "scenario", "report"].includes(kind);
   const entries = state.entries.filter(
-    (e) =>
-      e.kind === kind &&
-      (!dataset ||
-        !["asset", "connection", "scenario", "report"].includes(kind) ||
-        e.fields["cityId"] === String(dataset.city.id)),
+    (e) => e.kind === kind && (!networkKind || isEntryInCity(e, activeCity?.id ?? null)),
   );
+  const connectionAssetCount = eligibleConnectionAssets(
+    state.entries,
+    activeCity?.id ?? null,
+  ).length;
   const definition = entryDefinitions[kind];
   return (
     <>
@@ -102,9 +105,7 @@ export function EntriesList({
         description={description}
         action={
           <Button
-            disabled={
-              kind === "connection" && state.entries.filter((e) => e.kind === "asset").length < 2
-            }
+            disabled={kind === "connection" && connectionAssetCount < 2}
             onClick={() => setDialog("new")}
           >
             <Plus />
@@ -127,15 +128,14 @@ export function EntriesList({
                   {kind === "scenario" ? (
                     <Button
                       variant={activeScenarioId === entry.id ? "secondary" : "ghost"}
-                      aria-pressed={activeScenarioId === entry.id && Boolean(dataset)}
-                      disabled={!dataset}
+                      aria-pressed={activeScenarioId === entry.id}
                       className="h-auto whitespace-normal text-left justify-start max-w-full"
                       onClick={() => setActiveScenarioId(entry.id)}
                     >
                       <Icon size={14} />
                       <span className="min-w-0 break-words">
                         {entry.name}
-                        {activeScenarioId === entry.id && dataset ? " · Active" : ""}
+                        {activeScenarioId === entry.id ? " · Active" : ""}
                       </span>
                     </Button>
                   ) : (

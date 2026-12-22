@@ -84,9 +84,9 @@ const consumerNav = [
   { name: "Goals", path: "/consumer/goals", icon: Target },
 ] as const;
 const engineerNav = [
-  { name: "Electricity map", path: "/engineer", icon: MapPin },
+  { name: "Geographic map", path: "/engineer", icon: MapPin },
   { name: "Network editor", path: "/engineer/topology", icon: Network },
-  { name: "Flow workspace", path: "/engineer/power-flow", icon: Zap },
+  { name: "Power flow", path: "/engineer/power-flow", icon: Zap },
   { name: "Scenarios", path: "/engineer/scenarios", icon: Gauge },
   { name: "Assets", path: "/engineer/assets", icon: Cpu },
   { name: "Reports", path: "/engineer/reports", icon: FileText },

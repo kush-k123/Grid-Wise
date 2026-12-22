@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { ClientOnly } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -19,25 +19,38 @@ import { EmptyState, EntriesList, EntryActions } from "./user-entries";
 import { GridBalancePanel } from "./grid-balance-panel";
 import { GridFlowPanel } from "./grid-flow-panel";
 import { SampleGridButton } from "./sample-grid-button";
-import { useWorkspace } from "./workspace-store";
+import { useGridScenario } from "./use-grid-scenario";
 import type { EntryKind, WorkspaceEntry } from "@/data/workspace";
+import { gridLinePresentation, gridVisualState, orientedFlowEndpoints } from "@/data/grid-visuals";
 import { useCity } from "./city-store";
 import { CitySearch } from "./city-search";
 import { CityMap } from "./city-map";
 import { CityScenarios } from "./city-scenarios";
+import { ScenarioImpactPanel } from "./scenario-impact";
 const UserGridScene = lazy(() => import("./user-grid-scene"));
 export function EngineeringWorkspace({
   type = "overview",
 }: {
   type?: "overview" | "topology" | "power-flow" | "city";
 }) {
-  const { state } = useWorkspace();
   const { dataset } = useCity();
-  const inCity = (e: WorkspaceEntry) =>
-    !dataset ? !e.fields["cityId"] : e.fields["cityId"] === String(dataset.city.id);
-  const assets = state.entries.filter((e) => e.kind === "asset" && inCity(e));
-  const connections = state.entries.filter((e) => e.kind === "connection" && inCity(e));
-  const [networkView, setNetworkView] = useState(type === "topology" ? "user" : "mapped");
+  const {
+    assets,
+    connections,
+    scenarios,
+    scenario,
+    applied,
+    flow,
+    setActiveScenarioId,
+    resetScenario,
+  } = useGridScenario();
+  const visualState = useMemo(
+    () => gridVisualState(assets, connections, applied.entries, flow),
+    [assets, connections, applied.entries, flow],
+  );
+  const [networkView, setNetworkView] = useState(
+    type === "topology" || type === "power-flow" ? "user" : "mapped",
+  );
   const [dialog, setDialog] = useState<EntryKind | WorkspaceEntry | null>(null);
   const [selected, setSelected] = useState<WorkspaceEntry | null>(null);
   const [view, setView] = useState(type === "city" ? "3D" : "2D");
@@ -52,6 +65,8 @@ export function EngineeringWorkspace({
           : "Electricity map";
   const position = (i: number) => ({ x: 160 + (i % 3) * 330, y: 210 + Math.floor(i / 3) * 180 });
   const height = Math.max(650, Math.ceil(assets.length / 3) * 180 + 190);
+  const selectedAsset = selected ? (assets.find((a) => a.id === selected.id) ?? null) : null;
+  const fmt = (n: number) => Number(n.toFixed(2)).toString();
   return (
     <AppShell mode="engineer" title={title}>
       <div className="page-content pb-4">
@@ -124,10 +139,42 @@ export function EngineeringWorkspace({
                   <div>
                     <h1>Your network</h1>
                     <p>
-                      {assets.length} assets · {connections.length} connections
+                      {assets.length} assets · {connections.length} connections ·{" "}
+                      {scenario ? `Scenario: ${scenario.name}` : "Baseline"}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {scenarios.length > 0 && (
+                      <label className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                        Scenario
+                        <select
+                          aria-label="Active scenario"
+                          className="rounded border bg-background px-2 py-1 text-[10px]"
+                          value={scenario?.id ?? ""}
+                          onChange={(event) => setActiveScenarioId(event.target.value || null)}
+                        >
+                          <option value="">Baseline (no scenario)</option>
+                          {scenarios.map((entry) => (
+                            <option key={entry.id} value={entry.id}>
+                              {entry.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {scenarios.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        title="Reset active scenario"
+                        data-reset-scenario
+                        onClick={resetScenario}
+                      >
+                        <RotateCcw />
+                        Reset
+                      </Button>
+                    )}
                     <Button
                       variant={view === "2D" ? "secondary" : "ghost"}
                       size="sm"
@@ -154,6 +201,7 @@ export function EngineeringWorkspace({
                       <UserGridScene
                         assets={assets}
                         connections={connections}
+                        visualState={visualState}
                         onSelect={setSelected}
                       />
                     </Suspense>
@@ -162,7 +210,7 @@ export function EngineeringWorkspace({
                   <svg
                     viewBox={`0 0 1050 ${height}`}
                     className="network-svg"
-                    aria-label="Your grid assets"
+                    aria-label="Your grid power-flow diagram"
                   >
                     <g
                       transform={`translate(${525 - 525 * zoom} ${height / 2 - (height / 2) * zoom}) scale(${zoom})`}
@@ -173,32 +221,104 @@ export function EngineeringWorkspace({
                         if (i < 0 || j < 0) return null;
                         const from = position(i);
                         const to = position(j);
+                        const state = visualState.lines[c.id];
+                        if (!state) return null;
+                        const presentation = gridLinePresentation(state);
+                        const status = state.status;
+                        const hasFlow = presentation.effect === "flow";
+                        const { start, end } = orientedFlowEndpoints(state, from, to);
+                        const angle =
+                          (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+                        const midX = (start.x + end.x) / 2;
+                        const midY = (start.y + end.y) / 2;
+                        const route =
+                          state.flowFromId && state.flowToId
+                            ? `${assets.find((a) => a.id === state.flowFromId)?.name ?? state.flowFromId} → ${assets.find((a) => a.id === state.flowToId)?.name ?? state.flowToId}`
+                            : "";
+                        const flowDetail =
+                          presentation.effect === "outage"
+                            ? "out of service"
+                            : hasFlow
+                              ? `${state.magnitudeMw.toFixed(2)} MW ${route}${state.ratingMw !== null ? ` of ${state.ratingMw} MW` : ""}${state.loadingPct !== null ? ` (${state.loadingPct.toFixed(1)}% loaded)` : ""}`
+                              : "no calculated flow";
+                        const lineClass = presentation.effect;
                         return (
-                          <line
+                          <g
                             key={c.id}
-                            x1={from.x}
-                            y1={from.y}
-                            x2={to.x}
-                            y2={to.y}
-                            className="network-line"
-                          />
+                            className={`network-edge ${hasFlow ? "has-flow" : "no-flow-edge"}`}
+                            data-line-id={c.id}
+                            data-status={status}
+                            data-has-flow={String(hasFlow)}
+                            data-flow-direction={state.direction}
+                            data-flow-from-id={state.flowFromId ?? ""}
+                            data-flow-to-id={state.flowToId ?? ""}
+                            data-tone={presentation.tone}
+                            data-animated={String(presentation.animated)}
+                          >
+                            <title>{`${c.name}: ${flowDetail}`}</title>
+                            <line
+                              x1={start.x}
+                              y1={start.y}
+                              x2={end.x}
+                              y2={end.y}
+                              className={`network-line ${lineClass} status-${status}`}
+                              data-line-id={c.id}
+                              data-status={status}
+                              data-flow-mw={state.flowMw.toFixed(3)}
+                              data-flow-magnitude-mw={state.magnitudeMw.toFixed(3)}
+                              data-flow-direction={state.direction}
+                              data-has-flow={String(hasFlow)}
+                              data-flow-from-id={state.flowFromId ?? ""}
+                              data-flow-to-id={state.flowToId ?? ""}
+                              data-rating-mw={state.ratingMw ?? ""}
+                              data-loading-pct={
+                                state.loadingPct === null ? "" : state.loadingPct.toFixed(1)
+                              }
+                              data-flow-animation-sec={
+                                state.animationDurationSec === null
+                                  ? ""
+                                  : state.animationDurationSec.toFixed(2)
+                              }
+                              style={{
+                                strokeWidth: state.strokeWidth,
+                                opacity: presentation.opacity,
+                                animationDuration:
+                                  state.animationDurationSec !== null
+                                    ? `${state.animationDurationSec}s`
+                                    : undefined,
+                              }}
+                            />
+                            {hasFlow && (
+                              <polygon
+                                className={`network-flow-arrow status-${status}`}
+                                points="-5,-4 6,0 -5,4"
+                                transform={`translate(${midX} ${midY}) rotate(${angle})`}
+                                aria-hidden="true"
+                              />
+                            )}
+                          </g>
                         );
                       })}
                       {assets.map((a, i) => {
                         const p = position(i);
+                        const node = visualState.nodes[a.id];
+                        const status = node?.status ?? "idle";
+                        const detail = node?.detail ?? "No calculated status";
                         return (
                           <g
                             key={a.id}
-                            className="grid-node"
+                            className={`grid-node status-${status}`}
                             role="button"
                             tabIndex={0}
-                            aria-label={`Inspect ${a.name}`}
+                            aria-label={`Inspect ${a.name}: ${detail}`}
+                            data-status={status}
                             transform={`translate(${p.x} ${p.y})`}
                             onClick={() => setSelected(a)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") setSelected(a);
                             }}
                           >
+                            <title>{detail}</title>
                             <rect
                               x="-110"
                               y="-25"
@@ -255,6 +375,28 @@ export function EngineeringWorkspace({
                   )}
                   <span className="badge bg-card">{view}</span>
                 </div>
+                <div className="network-legend" aria-label="Calculated flow legend">
+                  <span>
+                    <i className="network-swatch ok" />
+                    Within limit
+                  </span>
+                  <span>
+                    <i className="network-swatch near" />
+                    Near limit
+                  </span>
+                  <span>
+                    <i className="network-swatch overload" />
+                    Overloaded
+                  </span>
+                  <span>
+                    <i className="network-swatch no-flow" />
+                    No calculated flow
+                  </span>
+                  <span>
+                    <i className="network-swatch outage" />
+                    Out of service
+                  </span>
+                </div>
               </>
             )}
           </section>
@@ -264,6 +406,8 @@ export function EngineeringWorkspace({
               {[
                 ["Assets", String(assets.length)],
                 ["Connections", String(connections.length)],
+                ["Unserved demand", `${fmt(flow.unservedLoadMw)} MW`],
+                ["Overloaded lines", String(flow.overloadCount)],
               ].map(([label, value]) => (
                 <div className="analysis-metric" key={label}>
                   <span>{label}</span>
@@ -271,23 +415,29 @@ export function EngineeringWorkspace({
                 </div>
               ))}
               <p className="text-[10px] leading-6 text-muted-foreground mt-6">
-                No live measurements. Electrical values are calculated with a lossless DC
-                approximation from your own entries; defaults are assumptions.
+                Line color and thickness show calculated loading against rating; moving dashes and
+                arrows show calculated flow direction, with faster movement for larger MW flow. No
+                calculated flow or an out-of-service line is not animated. No live measurements;
+                electrical values use a lossless DC approximation from your own entries and defaults
+                are assumptions.
               </p>
             </div>
             <div className="analysis-block">
-              {selected && assets.some((a) => a.id === selected.id) ? (
+              {selectedAsset ? (
                 <>
                   <div className="flex justify-between items-center gap-2">
-                    <h2 className="break-words">
-                      {(assets.find((a) => a.id === selected.id) ?? selected).name}
-                    </h2>
-                    <EntryActions
-                      entry={assets.find((a) => a.id === selected.id) ?? selected}
-                      onEdit={setDialog}
-                    />
+                    <h2 className="break-words">{selectedAsset.name}</h2>
+                    <EntryActions entry={selectedAsset} onEdit={setDialog} />
                   </div>
-                  {Object.entries((assets.find((a) => a.id === selected.id) ?? selected).fields)
+                  {visualState.nodes[selectedAsset.id] && (
+                    <div className="analysis-metric">
+                      <span>Calculated status</span>
+                      <strong className="break-words">
+                        {visualState.nodes[selectedAsset.id]?.detail}
+                      </strong>
+                    </div>
+                  )}
+                  {Object.entries(selectedAsset.fields)
                     .filter(
                       ([key, value]) => !["notes", "cityId", "cityName"].includes(key) && value,
                     )
@@ -315,7 +465,7 @@ export function EngineeringWorkspace({
       {type === "power-flow" && (
         <div className="page-content">
           <GridBalancePanel />
-          <GridFlowPanel />
+          <GridFlowPanel showScenarioReset={false} />
         </div>
       )}
       {dialog && (
@@ -424,16 +574,17 @@ export function ScenarioPage() {
       <div className="page-content">
         <PageHeading
           title="Scenarios"
-          description="Record the scenarios you want to investigate."
+          description="Configure user-authored scenarios and inspect their calculated electrical impact on your own grid. The geographic city map below remains illustrative."
         />
         <CitySearch />
-        <CityScenarios />
+        <ScenarioImpactPanel />
         <EntriesList
           kind="scenario"
           icon={Gauge}
           title="Your scenarios"
-          description="Scenarios change loads, generation, storage or lines in the lossless DC calculation; compare them in the Assets and Power flow panels."
+          description="Supported types change loads, generation, storage or lines in the lossless DC calculation. Transformer overload and Other have no electrical model yet and leave the grid unchanged. Compare results in Power Flow and the 2D / 3D Network editor."
         />
+        <CityScenarios />
       </div>
     </AppShell>
   );

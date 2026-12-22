@@ -13,7 +13,8 @@ import { searchCities, loadCity } from "@/lib/city.functions";
 import type { CityLocation } from "@/data/city";
 import { useCity } from "./city-store";
 export function CitySearch() {
-  const { dataset, setDataset } = useCity();
+  const { dataset, city, setDataset } = useCity();
+  const activeCity = dataset?.city ?? city;
   const search = useServerFn(searchCities);
   const load = useServerFn(loadCity);
   const [query, setQuery] = useState("");
@@ -70,11 +71,11 @@ export function CitySearch() {
       <div className="flex items-center justify-between gap-3 mb-4">
         <h2 className="text-sm flex items-center gap-2">
           <MapPin size={16} className="text-primary" />
-          {dataset
-            ? `${dataset.city.name}, ${dataset.city.region || dataset.city.country}`
+          {activeCity
+            ? `${activeCity.name}, ${activeCity.region || activeCity.country}`
             : "Find a city"}
         </h2>
-        {dataset && (
+        {(dataset || city) && (
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -128,6 +129,11 @@ export function CitySearch() {
             {busy === "search" ? <LoaderCircle className="animate-spin" /> : <Search />}Search
           </Button>
         </form>
+      )}
+      {city && !dataset && (
+        <p className="text-xs text-muted-foreground mt-3" role="status">
+          Saved city context restored. Reload mapped data to view the map again.
+        </p>
       )}
       {busy === "load" && (
         <p role="status" className="text-xs text-muted-foreground mt-4 flex gap-2 items-center">

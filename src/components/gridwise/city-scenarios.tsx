@@ -14,33 +14,39 @@ export function CityScenarios() {
     <section className="mb-9">
       <PanelTitle
         title={`${dataset.city.name} · local context`}
-        description="Weather-informed ideas for investigation, not outage forecasts or simulation results."
+        description="Illustrative geographic context and weather-informed ideas for investigation. Public weather is location context only; it is not fed into the electrical solver, and this map is not a simulation result."
       />
       <CityMap />
       {dataset.weather && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          {[
-            {
-              icon: Thermometer,
-              label: "Current temperature",
-              value: `${dataset.weather.temperature}°C`,
-            },
-            { icon: Wind, label: "Current wind", value: `${dataset.weather.wind} km/h` },
-            {
-              icon: CloudRain,
-              label: "Current precipitation",
-              value: `${dataset.weather.precipitation} mm`,
-            },
-          ].map((m) => (
-            <div key={m.label} className="metric">
-              <div className="metric-label">
-                {m.label}
-                <m.icon size={16} />
+        <>
+          <p className="grid-note" role="note">
+            Public weather context only. No temperature, wind or precipitation value is converted
+            into demand, generation or line flow; there is no wind-generation model.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            {[
+              {
+                icon: Thermometer,
+                label: "Current temperature",
+                value: `${dataset.weather.temperature}°C`,
+              },
+              { icon: Wind, label: "Current wind", value: `${dataset.weather.wind} km/h` },
+              {
+                icon: CloudRain,
+                label: "Current precipitation",
+                value: `${dataset.weather.precipitation} mm`,
+              },
+            ].map((m) => (
+              <div key={m.label} className="metric">
+                <div className="metric-label">
+                  {m.label}
+                  <m.icon size={16} />
+                </div>
+                <div className="metric-value">{m.value}</div>
               </div>
-              <div className="metric-value">{m.value}</div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </>
       )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {locationScenarios(dataset).map((s) => (
@@ -53,7 +59,7 @@ export function CityScenarios() {
               onClick={() =>
                 setDraft({
                   type: s.type,
-                  scope: `${dataset.city.name} (${dataset.center.lat.toFixed(4)}, ${dataset.center.lon.toFixed(4)})`,
+                  scope: `city:${dataset.city.id}`,
                   notes: s.reason,
                 })
               }

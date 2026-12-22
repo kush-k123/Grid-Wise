@@ -167,10 +167,10 @@ export function locationScenarios(
     });
   if (data.features.some((f) => f.tags["power"] === "substation"))
     list.push({
-      name: "Substation contingency",
-      type: "Transformer overload",
+      name: "Substation-area line contingency",
+      type: "Transmission line outage",
       reason:
-        "A substation is publicly mapped in this area. Actual ratings and connectivity require utility data.",
+        "A substation is publicly mapped in this area. Explore a user-defined transmission line outage; actual ratings and connectivity require utility data.",
     });
   return list;
 }

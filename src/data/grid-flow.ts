@@ -23,6 +23,16 @@ export const FLOW_NOTE =
   "Simplified lossless DC power-flow approximation: branch susceptance is 1 / lengthKm (equal per-km reactance assumed), generation and solar dispatch respect availability, batteries obey MW, MWh, SOC and efficiency limits, and loads shed when supply is short. Voltage, reactive power, resistance and losses are ignored. A planning aid, not an AC utility study.";
 export const NEAR_LIMIT_PCT = 80;
 export const NUMERICAL_TOLERANCE_MW = 1e-6;
+export const SUPPORTED_SCENARIO_TYPES = [
+  "Heat wave",
+  "Demand surge",
+  "Increased EV adoption",
+  "Increased solar generation",
+  "Battery deployment",
+  "Generator outage",
+  "Battery outage",
+  "Transmission line outage",
+] as const;
 export const DEFAULT_BATTERY_ENERGY_HOURS = 1;
 export const DEFAULT_BATTERY_EFFICIENCY = 0.95;
 export const DEFAULT_BATTERY_INITIAL_SOC = 1;
@@ -123,6 +133,9 @@ export type ScenarioApplication = {
   changed: boolean;
   type: string;
   intensityPct: number | null;
+  scopeKind: "all" | "city" | "target" | "unresolved";
+  targetIds: string[];
+  validationIssue: string | null;
 };
 
 type SourceParams = {
@@ -887,6 +900,7 @@ export type ScenarioSimulation = {
     demandMwh: number;
     servedMwh: number;
     unservedMwh: number;
+    availableGenerationMwh: number;
     dispatchedGenerationMwh: number;
     solarMwh: number;
     curtailmentMwh: number;
@@ -903,28 +917,140 @@ export type ScenarioSimulation = {
   validationIssues: GridIssue[];
 };
 
+const ALL_SCOPE_TOKENS = [
+  "all",
+  "all areas",
+  "whole grid",
+  "entire grid",
+  "system",
+  "grid",
+  "network",
+  "all loads",
+];
+
+type ParsedScope =
+  | { kind: "all" }
+  | { kind: "city"; cityId: string }
+  | { kind: "asset"; id: string }
+  | { kind: "connection"; id: string }
+  | { kind: "legacy"; text: string };
+
+type ScopeResolution = {
+  kind: "all" | "city" | "target" | "unresolved";
+  entries: WorkspaceEntry[];
+  targetIds: string[];
+  validationIssue: string | null;
+};
+
 function isAllScope(scope: string): boolean {
-  if (!scope) return true;
   const normalized = scope.trim().toLowerCase();
-  return [
-    "all",
-    "all areas",
-    "whole grid",
-    "entire grid",
-    "system",
-    "grid",
-    "network",
-    "all loads",
-  ].includes(normalized);
+  return !normalized || ALL_SCOPE_TOKENS.includes(normalized);
 }
 
-function matchesScope(entry: WorkspaceEntry, scope: string): boolean {
-  if (isAllScope(scope)) return true;
-  const needle = scope.trim().toLowerCase();
-  if (!needle) return true;
-  return [entry.name, entry.fields["type"], entry.fields["location"], entry.fields["cityName"]]
-    .filter(Boolean)
-    .some((value) => (value ?? "").toLowerCase().includes(needle));
+function parseScope(scope: string): ParsedScope {
+  const trimmed = scope.trim();
+  if (isAllScope(trimmed)) return { kind: "all" };
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("city:")) return { kind: "city", cityId: trimmed.slice(5).trim() };
+  if (lower.startsWith("asset:")) return { kind: "asset", id: trimmed.slice(6).trim() };
+  if (lower.startsWith("connection:")) {
+    return { kind: "connection", id: trimmed.slice(11).trim() };
+  }
+  return { kind: "legacy", text: trimmed };
+}
+
+function unresolvedScope(message: string): ScopeResolution {
+  return { kind: "unresolved", entries: [], targetIds: [], validationIssue: message };
+}
+
+function resolveScope(
+  entries: WorkspaceEntry[],
+  rawScope: string,
+  candidates: WorkspaceEntry[],
+  noun: string,
+): ScopeResolution {
+  const parsed = parseScope(rawScope);
+  if (parsed.kind === "all") {
+    return {
+      kind: "all",
+      entries: candidates,
+      targetIds: candidates.map((entry) => entry.id),
+      validationIssue: null,
+    };
+  }
+  if (parsed.kind === "city") {
+    if (!parsed.cityId) return unresolvedScope("City scope must include a city id, e.g. city:123.");
+    const matched = candidates.filter(
+      (entry) => (entry.fields["cityId"]?.trim() ?? "") === parsed.cityId,
+    );
+    if (matched.length === 0) {
+      return unresolvedScope(`Scope city:${parsed.cityId} did not match any ${noun} in this network.`);
+    }
+    return {
+      kind: "city",
+      entries: matched,
+      targetIds: matched.map((entry) => entry.id),
+      validationIssue: null,
+    };
+  }
+  if (parsed.kind === "asset" || parsed.kind === "connection") {
+    const expectedKind = parsed.kind;
+    const target = entries.find((entry) => entry.id === parsed.id && entry.kind === expectedKind);
+    if (!target) {
+      return unresolvedScope(
+        `Target ${expectedKind} "${parsed.id}" was not found in this network.`,
+      );
+    }
+    if (!candidates.some((entry) => entry.id === target.id)) {
+      return unresolvedScope(
+        `Target "${target.name}" exists but cannot be affected as a ${noun} by this scenario.`,
+      );
+    }
+    return {
+      kind: "target",
+      entries: [target],
+      targetIds: [target.id],
+      validationIssue: null,
+    };
+  }
+
+  const needle = parsed.text.toLowerCase();
+  const exact = entries.filter(
+    (entry) => entry.id === parsed.text || entry.name.trim().toLowerCase() === needle,
+  );
+  const matched = candidates.filter(
+    (entry) => entry.id === parsed.text || entry.name.trim().toLowerCase() === needle,
+  );
+  if (matched.length === 1) {
+    const target = matched[0] as WorkspaceEntry;
+    return {
+      kind: "target",
+      entries: [target],
+      targetIds: [target.id],
+      validationIssue: null,
+    };
+  }
+  if (matched.length > 1) {
+    return unresolvedScope(
+      `Scope "${parsed.text}" matches multiple ${noun} entries; use asset:<id> or connection:<id>.`,
+    );
+  }
+  if (exact.length > 0 && exact.every((entry) => !candidates.some((c) => c.id === entry.id))) {
+    const target = exact[0] as WorkspaceEntry;
+    return unresolvedScope(
+      `Target "${target.name}" exists but cannot be affected as a ${noun} by this scenario.`,
+    );
+  }
+  return unresolvedScope(
+    `No ${noun} exactly matches scope "${parsed.text}". Use "all", city:<id>, asset:<id>, or connection:<id>.`,
+  );
+}
+
+function scopeLabel(resolution: ScopeResolution, rawScope: string): string {
+  if (resolution.kind === "all") return "all";
+  if (resolution.kind === "city") return `city:${rawScope.trim().slice(5).trim()}`;
+  if (resolution.entries.length === 1) return `"${resolution.entries[0]?.name ?? ""}"`;
+  return `${resolution.entries.length} matched assets`;
 }
 
 export function applyScenario(
@@ -938,6 +1064,9 @@ export function applyScenario(
       changed: false,
       type: "Baseline",
       intensityPct: null,
+      scopeKind: "all",
+      targetIds: [],
+      validationIssue: null,
     };
   }
   const type = scenario.fields["type"] ?? "";
@@ -958,214 +1087,237 @@ export function applyScenario(
         };
   };
   const assets = uniqueAssets(entries);
-  const unchanged = (note: string): ScenarioApplication => ({
+  const unchanged = (
+    note: string,
+    resolution?: ScopeResolution,
+  ): ScenarioApplication => ({
     entries,
     note,
     changed: false,
     type: type || "Other",
     intensityPct,
+    scopeKind: resolution?.kind ?? "unresolved",
+    targetIds: resolution?.targetIds ?? [],
+    validationIssue: resolution?.validationIssue ?? null,
   });
-  const scaleWhere = (
-    predicate: (entry: WorkspaceEntry) => boolean,
+  const scaleSelected = (
+    selected: WorkspaceEntry[],
     key: string,
     factor: number,
   ): { entries: WorkspaceEntry[]; count: number } => {
     let count = 0;
+    const selectedIds = new Set(selected.map((entry) => entry.id));
     const next = entries.map((entry) => {
-      if (entry.kind !== "asset" || !predicate(entry)) return entry;
+      if (entry.kind !== "asset" || !selectedIds.has(entry.id)) return entry;
       const scaledEntry = scaled(entry, key, factor);
       if (scaledEntry !== entry) count++;
       return scaledEntry;
     });
     return { entries: next, count };
   };
-  const scopeAll = isAllScope(scope);
-  const inScope = (entry: WorkspaceEntry) => matchesScope(entry, scope);
+  const resolved = (resolution: ScopeResolution, note: string): ScenarioApplication => ({
+    entries: resolution.entries.length ? entriesForResolution() : entries,
+    note,
+    changed: resolution.entries.length > 0,
+    type,
+    intensityPct,
+    scopeKind: resolution.kind,
+    targetIds: resolution.targetIds,
+    validationIssue: resolution.validationIssue,
+  });
+  let pendingEntries = entries;
+  const entriesForResolution = () => pendingEntries;
 
   if (type === "Heat wave" || type === "Demand surge") {
     const p = percent(20, 300);
-    const result = scaleWhere(
-      (entry) => isLoadAsset(entry) && inScope(entry),
-      "loadMw",
-      1 + p / 100,
+    const resolution = resolveScope(
+      entries,
+      scope,
+      assets.filter(isLoadAsset),
+      "load",
     );
-    if (result.count === 0) {
-      return unchanged(
-        scopeAll
-          ? "No loads with a demand value to scale."
-          : `No loads match "${scope}"; grid unchanged.`,
-      );
+    if (resolution.kind === "unresolved") return unchanged(resolution.validationIssue ?? "", resolution);
+    if (resolution.entries.length === 0) {
+      return unchanged("No loads with a demand value to scale.", resolution);
     }
-    return {
-      entries: result.entries,
-      note: scopeAll ? `All loads raised by ${p}%.` : `Loads matching "${scope}" raised by ${p}%.`,
-      changed: true,
-      type,
-      intensityPct,
-    };
+    const result = scaleSelected(resolution.entries, "loadMw", 1 + p / 100);
+    if (result.count === 0) {
+      return unchanged("No selected loads have a demand value to scale.", resolution);
+    }
+    pendingEntries = result.entries;
+    return resolved(
+      resolution,
+      resolution.kind === "all"
+        ? `All loads raised by ${p}%.`
+        : `Loads matching ${scopeLabel(resolution, scope)} raised by ${p}%.`,
+    );
   }
   if (type === "Increased EV adoption") {
     const p = percent(20, 300);
-    const result = scaleWhere(
-      (entry) => loadCategory(entry) === "residential" && inScope(entry),
-      "loadMw",
-      1 + p / 100,
+    const resolution = resolveScope(
+      entries,
+      scope,
+      assets.filter((entry) => loadCategory(entry) === "residential"),
+      "residential load",
     );
-    if (result.count === 0) {
-      return unchanged(
-        scopeAll
-          ? "No residential loads to scale."
-          : `No residential loads match "${scope}"; grid unchanged.`,
-      );
+    if (resolution.kind === "unresolved") return unchanged(resolution.validationIssue ?? "", resolution);
+    if (resolution.entries.length === 0) {
+      return unchanged("No residential loads to scale.", resolution);
     }
-    return {
-      entries: result.entries,
-      note: scopeAll
+    const result = scaleSelected(resolution.entries, "loadMw", 1 + p / 100);
+    if (result.count === 0) {
+      return unchanged("No selected residential loads have a demand value to scale.", resolution);
+    }
+    pendingEntries = result.entries;
+    return resolved(
+      resolution,
+      resolution.kind === "all"
         ? `Residential loads raised by ${p}%.`
-        : `Residential loads matching "${scope}" raised by ${p}%.`,
-      changed: true,
-      type,
-      intensityPct,
-    };
-  }
-  if (type === "Increased solar generation" || type === "Battery deployment") {
-    const isBattery = type === "Battery deployment";
-    const kind = isBattery ? "Battery" : "Solar";
-    const p = percent(25, 300);
-    const matching = assets.filter((asset) => (asset.fields["type"] ?? "") === kind);
-    if (matching.length === 0) {
-      return unchanged(`No ${kind.toLowerCase()} assets in this grid, so nothing changes.`);
-    }
-    let nextEntries = entries;
-    if (isBattery) {
-      const powerResult = scaleWhere(
-        (entry) => (entry.fields["type"] ?? "") === kind,
-        "capacityMw",
-        1 + p / 100,
-      );
-      let batteryCount = powerResult.count;
-      nextEntries = powerResult.entries.map((entry) => {
-        if (
-          entry.kind === "asset" &&
-          (entry.fields["type"] ?? "") === kind &&
-          hasField(entry, "energyCapacityMwh")
-        ) {
-          const scaledEntry = scaled(entry, "energyCapacityMwh", 1 + p / 100);
-          if (scaledEntry !== entry) batteryCount++;
-          return scaledEntry;
-        }
-        return entry;
-      });
-      if (batteryCount === 0) {
-        return unchanged("No battery capacity or energy values to scale.");
-      }
-      return {
-        entries: nextEntries,
-        note: `Battery power and entered energy capacity raised by ${p}%.`,
-        changed: true,
-        type,
-        intensityPct,
-      };
-    }
-    const result = scaleWhere(
-      (entry) => (entry.fields["type"] ?? "") === kind,
-      "capacityMw",
-      1 + p / 100,
+        : `Residential loads matching ${scopeLabel(resolution, scope)} raised by ${p}%.`,
     );
-    if (result.count === 0) {
-      return unchanged(
-        `No ${kind.toLowerCase()} assets with capacity in this grid, so nothing changes.`,
-      );
+  }
+  if (type === "Increased solar generation") {
+    const p = percent(25, 300);
+    const resolution = resolveScope(
+      entries,
+      scope,
+      assets.filter(isSolarAsset),
+      "solar asset",
+    );
+    if (resolution.kind === "unresolved") return unchanged(resolution.validationIssue ?? "", resolution);
+    if (resolution.entries.length === 0) {
+      return unchanged("No solar assets in this grid, so nothing changes.", resolution);
     }
-    return {
-      entries: result.entries,
-      note: `Solar installed capacity raised by ${p}%.`,
-      changed: true,
-      type,
-      intensityPct,
-    };
+    const result = scaleSelected(resolution.entries, "capacityMw", 1 + p / 100);
+    if (result.count === 0) {
+      return unchanged("No selected solar assets have a capacity value to scale.", resolution);
+    }
+    pendingEntries = result.entries;
+    return resolved(
+      resolution,
+      resolution.kind === "all"
+        ? `Solar installed capacity raised by ${p}%.`
+        : `Solar capacity matching ${scopeLabel(resolution, scope)} raised by ${p}%.`,
+    );
+  }
+  if (type === "Battery deployment") {
+    const p = percent(25, 300);
+    const resolution = resolveScope(
+      entries,
+      scope,
+      assets.filter(isStorageAsset),
+      "battery",
+    );
+    if (resolution.kind === "unresolved") return unchanged(resolution.validationIssue ?? "", resolution);
+    if (resolution.entries.length === 0) {
+      return unchanged("No battery assets in this grid, so nothing changes.", resolution);
+    }
+    const selectedIds = new Set(resolution.entries.map((entry) => entry.id));
+    let batteryCount = 0;
+    pendingEntries = entries.map((entry) => {
+      if (entry.kind !== "asset" || !selectedIds.has(entry.id)) return entry;
+      let nextEntry = entry;
+      for (const key of ["capacityMw", "energyCapacityMwh"]) {
+        const scaledEntry = scaled(nextEntry, key, 1 + p / 100);
+        if (scaledEntry !== nextEntry) {
+          batteryCount++;
+          nextEntry = scaledEntry;
+        }
+      }
+      return nextEntry;
+    });
+    if (batteryCount === 0) {
+      return unchanged("No selected battery capacity or energy values to scale.", resolution);
+    }
+    return resolved(
+      resolution,
+      resolution.kind === "all"
+        ? `Battery power and entered energy capacity raised by ${p}%.`
+        : `Battery power and entered energy capacity for ${scopeLabel(resolution, scope)} raised by ${p}%.`,
+    );
   }
   if (type === "Generator outage") {
     const p = percent(100, 100);
-    const generators = assets.filter(isSourceAsset);
-    const target =
-      (scope && !scopeAll ? generators.find((generator) => inScope(generator)) : undefined) ??
-      [...generators].sort(
-        (a, b) =>
-          (readNonNegativeNumber(b.fields["capacityMw"]) ?? 0) -
-          (readNonNegativeNumber(a.fields["capacityMw"]) ?? 0),
-      )[0];
-    if (!target) return unchanged("No generation asset to take offline.");
-    return {
-      entries: entries.map((entry) =>
-        entry.id === target.id ? scaled(entry, "capacityMw", 1 - p / 100) : entry,
-      ),
-      note: `"${target.name}" loses ${p}% of its capacity.`,
-      changed: true,
-      type,
-      intensityPct,
-    };
+    const resolution = resolveScope(
+      entries,
+      scope,
+      assets.filter(isSourceAsset),
+      "generation asset",
+    );
+    if (resolution.kind === "unresolved") return unchanged(resolution.validationIssue ?? "", resolution);
+    if (resolution.entries.length === 0) {
+      return unchanged("No generation assets to take offline.", resolution);
+    }
+    const result = scaleSelected(resolution.entries, "capacityMw", 1 - p / 100);
+    if (result.count === 0) {
+      return unchanged("No selected generation assets have a capacity value to reduce.", resolution);
+    }
+    pendingEntries = result.entries;
+    return resolved(
+      resolution,
+      resolution.entries.length === 1
+        ? `"${resolution.entries[0]?.name ?? ""}" loses ${p}% of its capacity.`
+        : `${resolution.entries.length} generation assets lose ${p}% of their capacity.`,
+    );
   }
   if (type === "Battery outage") {
     const p = percent(100, 100);
-    const batteries = assets.filter(isStorageAsset);
-    const target =
-      (scope && !scopeAll ? batteries.find((battery) => inScope(battery)) : undefined) ??
-      [...batteries].sort(
-        (a, b) =>
-          (readNonNegativeNumber(b.fields["capacityMw"]) ?? 0) -
-          (readNonNegativeNumber(a.fields["capacityMw"]) ?? 0),
-      )[0];
-    if (!target) return unchanged("No battery asset to take offline.");
-    return {
-      entries: entries.map((entry) =>
-        entry.id === target.id
-          ? {
-              ...entry,
-              fields: {
-                ...entry.fields,
-                capacityMw: String(
-                  Math.max(
-                    0,
-                    Math.round(
-                      (readNonNegativeNumber(entry.fields["capacityMw"]) ?? 0) *
-                        (1 - p / 100) *
-                        1000,
-                    ) / 1000,
-                  ),
-                ),
-                energyCapacityMwh: "0",
-                maxChargeMw: "0",
-                maxDischargeMw: "0",
-              },
-            }
-          : entry,
-      ),
-      note: `Battery "${target.name}" loses ${p}% of its power capacity.`,
-      changed: true,
-      type,
-      intensityPct,
-    };
+    const resolution = resolveScope(
+      entries,
+      scope,
+      assets.filter(isStorageAsset),
+      "battery",
+    );
+    if (resolution.kind === "unresolved") return unchanged(resolution.validationIssue ?? "", resolution);
+    if (resolution.entries.length === 0) {
+      return unchanged("No battery assets to take offline.", resolution);
+    }
+    const selectedIds = new Set(resolution.entries.map((entry) => entry.id));
+    pendingEntries = entries.map((entry) => {
+      if (entry.kind !== "asset" || !selectedIds.has(entry.id)) return entry;
+      return {
+        ...entry,
+        fields: {
+          ...entry.fields,
+          capacityMw: String(
+            Math.round(
+              (readNonNegativeNumber(entry.fields["capacityMw"]) ?? 0) * (1 - p / 100) * 1000,
+            ) / 1000,
+          ),
+          energyCapacityMwh: "0",
+          maxChargeMw: "0",
+          maxDischargeMw: "0",
+        },
+      };
+    });
+    return resolved(
+      resolution,
+      resolution.entries.length === 1
+        ? `Battery "${resolution.entries[0]?.name ?? ""}" loses ${p}% of its power capacity.`
+        : `${resolution.entries.length} batteries lose ${p}% of their power capacity.`,
+    );
   }
   if (type === "Transmission line outage") {
     const base = solveFlow(entries);
-    const matches = scope
-      ? base.branches.find((branch) =>
-          [branch.name, branch.fromName, branch.toName].some((value) =>
-            value.toLowerCase().includes(scope.toLowerCase()),
-          ),
-        )
-      : undefined;
-    const target =
-      matches ?? [...base.branches].sort((a, b) => Math.abs(b.flowMw) - Math.abs(a.flowMw))[0];
-    if (!target) return unchanged("No connection to take out of service.");
-    return {
-      entries: entries.filter((entry) => entry.id !== target.id),
-      note: `Line "${target.name}" is out of service.`,
-      changed: true,
-      type,
-      intensityPct,
-    };
+    const validIds = new Set(base.branches.map((branch) => branch.id));
+    const validConnections = entries.filter(
+      (entry) => entry.kind === "connection" && validIds.has(entry.id),
+    );
+    const resolution = resolveScope(entries, scope, validConnections, "connection");
+    if (resolution.kind === "unresolved") return unchanged(resolution.validationIssue ?? "", resolution);
+    if (resolution.entries.length === 0) {
+      return unchanged("No connection to take out of service.", resolution);
+    }
+    const targetIds = new Set(resolution.targetIds);
+    pendingEntries = entries.filter((entry) => !targetIds.has(entry.id));
+    return resolved(
+      resolution,
+      resolution.entries.length === 1
+        ? `Line "${resolution.entries[0]?.name ?? ""}" is out of service.`
+        : `${resolution.entries.length} lines are out of service: ${resolution.entries
+            .map((entry) => `"${entry.name}"`)
+            .join(", ")}.`,
+    );
   }
   return unchanged(
     `"${type || "This scenario"}" has no electrical model yet, so the grid is unchanged.`,
@@ -1227,6 +1379,7 @@ export function simulateScenario(
     demandMwh: 0,
     servedMwh: 0,
     unservedMwh: 0,
+    availableGenerationMwh: 0,
     dispatchedGenerationMwh: 0,
     solarMwh: 0,
     curtailmentMwh: 0,
@@ -1274,6 +1427,7 @@ export function simulateScenario(
     totals.demandMwh += flow.totalLoadMw * dt;
     totals.servedMwh += flow.servedLoadMw * dt;
     totals.unservedMwh += flow.unservedLoadMw * dt;
+    totals.availableGenerationMwh += flow.availableGenerationMw * dt;
     totals.dispatchedGenerationMwh += flow.dispatchedGenerationMw * dt;
     totals.solarMwh += flow.solarDispatchedMw * dt;
     totals.curtailmentMwh += flow.renewableCurtailmentMw * dt;
@@ -1286,8 +1440,15 @@ export function simulateScenario(
   }
   const validationIssues = validateGridEntries(entries);
   if (scenario) validationIssues.push(...validateGridEntries([scenario]));
-  if (!applied.changed && scenario) {
-    // no extra assumption needed; note explains why the scenario did not change the grid
+  if (applied.validationIssue && scenario) {
+    validationIssues.push({
+      level: "warning",
+      code: "scenario-validation",
+      message: applied.validationIssue,
+      entryId: scenario.id,
+      field: "scope",
+      provenance: "user-provided",
+    });
   }
   return {
     scenarioId: scenario?.id ?? null,

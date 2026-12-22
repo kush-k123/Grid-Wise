@@ -101,6 +101,7 @@ type WorkspaceContextValue = {
   usageDispatch: Dispatch<UsageAction>;
   activeScenarioId: string | null;
   setActiveScenarioId: (id: string | null) => void;
+  resetScenario: () => void;
   recentAiGoalSuggestions: GoalSuggestionHistory[];
   recordAiGoalSuggestion: (suggestion: GoalSuggestionHistory) => void;
 } | null;
@@ -115,6 +116,7 @@ const WorkspaceContext = (contextStore.__gridwiseWorkspaceContext ??=
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(workspaceReducer, undefined, createWorkspaceState);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
+  const resetScenario = useCallback(() => setActiveScenarioId(null), []);
   const [recentAiGoalSuggestions, setRecentAiGoalSuggestions] = useState<GoalSuggestionHistory[]>(
     [],
   );
@@ -254,6 +256,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         usageDispatch,
         activeScenarioId,
         setActiveScenarioId,
+        resetScenario,
         recentAiGoalSuggestions,
         recordAiGoalSuggestion,
       }}
