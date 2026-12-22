@@ -3242,6 +3242,48 @@ body:has(.mobile-consumer-shell) {
 .map-flow-paused .map-flow-pulse {
   animation-play-state: paused;
 }
+.map-scenario-pulse {
+  animation: scenario-current 1.1s linear infinite;
+}
+.map-flow-paused .map-scenario-pulse {
+  animation-play-state: paused;
+}
+@keyframes scenario-current {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-scenario-pulse {
+    animation: none;
+  }
+}
+.map-scenario-legend {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.map-scenario-swatch {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin-top: 3px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--border);
+}
+.map-scenario-legend strong {
+  font-size: 14px;
+}
+.map-scenario-legend p {
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
 .map-source {
   fill: var(--city-power);
   stroke: var(--city-window);
@@ -5817,5 +5859,303 @@ body:has(.mobile-consumer-shell) {
     max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+}
+
+/* Engineering overview */
+.grid-shell .engineering-dashboard {
+  padding: 24px clamp(16px, 2.3vw, 36px) 36px;
+  min-width: 0;
+}
+.grid-shell .engineering-dashboard > .page-content {
+  padding: 0;
+}
+.engineering-dashboard .page-heading {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.engineering-dashboard .page-heading h1 {
+  font-size: clamp(25px, 2.3vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.engineering-dashboard .page-heading p {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.engineering-dashboard button,
+.engineering-dashboard [data-slot="select-trigger"] {
+  min-height: 36px;
+}
+.engineering-location-controls {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.engineering-network-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.grid-shell .engineering-location-controls .grid-city-search {
+  padding: 0;
+  border: 0;
+  margin-left: auto;
+}
+.engineering-location-controls .grid-city-search > div:first-child {
+  gap: 12px;
+}
+.engineering-location-controls .grid-city-search:has(form) {
+  flex-basis: 100%;
+}
+.engineering-map-dashboard {
+  min-width: 0;
+}
+.engineering-map-dashboard .grid-map-stats {
+  padding: 0;
+  gap: 12px;
+  margin: 16px 0;
+}
+.engineering-map-dashboard .grid-map-stats > div {
+  padding-left: 12px;
+}
+.engineering-map-dashboard .grid-map-stats strong {
+  font-size: clamp(22px, 2vw, 30px);
+  line-height: 1.2;
+}
+.engineering-map-dashboard .grid-map-stats span {
+  font-size: 12px;
+}
+.engineering-map-dashboard [data-map-illustrative-note] {
+  margin: 8px 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.engineering-map-dashboard .grid-map-heading {
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: var(--card);
+  flex-wrap: wrap;
+}
+.engineering-map-dashboard .grid-map-heading h2 {
+  font-size: 16px;
+}
+.engineering-map-dashboard .grid-map-heading p {
+  font-size: 11px;
+  margin-top: 3px;
+}
+.engineering-map-dashboard .grid-view-tools,
+.engineering-map-dashboard .grid-segment {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.engineering-map-dashboard .grid-view-tools button,
+.engineering-map-dashboard .grid-segment button {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.engineering-map-dashboard .grid-segment {
+  padding: 0;
+  border: 0;
+}
+.engineering-map-dashboard .grid-segment button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.grid-shell .engineering-map-dashboard .city-electricity-workspace {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 27%);
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 0 0 12px 12px;
+  overflow: hidden;
+}
+.grid-shell .engineering-map-dashboard .city-electricity-workspace .network-work {
+  position: relative;
+  top: auto;
+  height: clamp(390px, 39vw, 560px);
+  min-height: 0;
+}
+.grid-shell .engineering-map-dashboard .grid-control-panel {
+  min-height: 0;
+  max-height: clamp(390px, 39vw, 560px);
+  padding: 12px;
+  overflow-y: auto;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+}
+.engineering-map-dashboard .grid-control-panel [data-slot="tabs-trigger"] {
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.engineering-map-dashboard .grid-control-panel [data-slot="tabs-content"] {
+  margin-top: 14px;
+}
+.engineering-map-dashboard .grid-map-caption {
+  top: 10px;
+  left: 10px;
+  padding: 8px 10px;
+}
+.engineering-analysis {
+  padding: 20px clamp(16px, 2.3vw, 36px) 0;
+}
+.engineering-analysis-heading {
+  margin-bottom: 12px;
+}
+.engineering-analysis-heading h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.engineering-analysis-heading p,
+.engineering-card-note {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.engineering-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.engineering-analysis-card,
+.engineering-disclosure {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 16px;
+}
+.engineering-card-heading,
+.engineering-supply-row > div:first-child,
+.engineering-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.engineering-card-heading h3,
+.engineering-disclosure > summary {
+  font-size: 14px;
+  font-weight: 650;
+}
+.engineering-card-heading span,
+.engineering-disclosure > summary span,
+.engineering-supply-row span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.engineering-analysis-number {
+  margin: 12px 0;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.engineering-analysis-number small {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+}
+.engineering-outage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.engineering-outage-list li {
+  display: flex;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.engineering-outage-list svg {
+  color: var(--destructive);
+  flex-shrink: 0;
+}
+.engineering-outage-list strong,
+.engineering-outage-list span {
+  display: block;
+}
+.engineering-outage-list span,
+.engineering-more {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.engineering-supply-list {
+  margin: 12px 0;
+}
+.engineering-supply-row {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.engineering-supply-track {
+  height: 5px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--border);
+}
+.engineering-supply-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.engineering-timeline-summary {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--background);
+}
+.engineering-timeline-summary span {
+  color: var(--primary);
+  font-size: 11px;
+}
+.engineering-timeline-summary small {
+  color: var(--muted-foreground);
+}
+.engineering-disclosure {
+  margin-top: 12px;
+}
+.engineering-disclosure > summary {
+  cursor: pointer;
+}
+.engineering-disclosure[open] > summary {
+  margin-bottom: 16px;
+}
+@media (max-width: 900px) {
+  .grid-shell .engineering-map-dashboard .city-electricity-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grid-shell .engineering-map-dashboard .grid-control-panel {
+    max-height: none;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+@media (max-width: 640px) {
+  .grid-shell .engineering-dashboard {
+    padding: 16px 12px 24px;
+  }
+  .engineering-map-dashboard .grid-map-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .engineering-analysis-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .engineering-analysis {
+    padding: 16px 12px 0;
+  }
+  .engineering-map-dashboard .grid-view-tools {
+    justify-content: flex-start;
   }
 }

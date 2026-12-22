@@ -106,11 +106,11 @@ describe("engineering scenario navigation and visualization pipeline", () => {
     );
     expect(screen.getByRole("link", { name: /Open Power Flow/i })).toHaveAttribute(
       "href",
-      "/engineer/power-flow",
+      "/engineer",
     );
     expect(screen.getByRole("link", { name: /Open 2D \/ 3D network/i })).toHaveAttribute(
       "href",
-      "/engineer/topology",
+      "/engineer",
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Heat wave \+35%/ }));
@@ -143,15 +143,13 @@ describe("engineering scenario navigation and visualization pipeline", () => {
     );
     expect(
       Number(
-        document
-          .querySelector('[data-metric="Unserved energy (6 h)"]')
-          ?.getAttribute("data-after"),
+        document.querySelector('[data-metric="Unserved energy (6 h)"]')?.getAttribute("data-after"),
       ),
     ).toBeGreaterThan(0);
     expect(document.querySelector("[data-duration-simulation]")?.textContent).toContain(
       "Duration 6 h",
     );
-    expect(document.querySelector("[data-metric=\"Demand\"]")).toHaveAttribute(
+    expect(document.querySelector('[data-metric="Demand"]')).toHaveAttribute(
       "data-after",
       "229.50",
     );

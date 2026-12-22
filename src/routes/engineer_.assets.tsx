@@ -1,14 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AssetsPage } from "@/components/gridwise/grid-workspace";
-import { pageHead } from "@/components/gridwise/shared";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+
 export const Route = createFileRoute("/engineer_/assets")({
-  head: () =>
-    pageHead(
-      "Grid assets",
-      "Add your own substations, generation plants, storage and distribution infrastructure.",
-    ),
-  component: Page,
+  beforeLoad: () => {
+    throw redirect({ to: "/engineer", replace: true });
+  },
 });
-function Page() {
-  return <AssetsPage />;
-}

@@ -1,11 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ReportsPage } from "@/components/gridwise/grid-workspace";
-import { pageHead } from "@/components/gridwise/shared";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+
 export const Route = createFileRoute("/engineer_/reports")({
-  head: () =>
-    pageHead("Engineering reports", "Create and manage your own engineering reports and notes."),
-  component: Page,
+  beforeLoad: () => {
+    throw redirect({ to: "/engineer", replace: true });
+  },
 });
-function Page() {
-  return <ReportsPage />;
-}

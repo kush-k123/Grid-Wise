@@ -1,9 +1,166 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Object3D } from "three";
+import {
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  InstancedMesh,
+  Object3D,
+  Vector3,
+} from "three";
 import { createHouseGeometry } from "./house-geometry";
 import { projectPoint, type CityDataset, type CityFeature } from "@/data/city";
 import type { IllustrativeFlow } from "@/data/power-network";
+
+function cssTokenToColor(token: string, fallback: string) {
+  if (typeof document === "undefined") return fallback;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return fallback;
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+  ctx.fillRect(0, 0, 1, 1);
+  const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+  return `rgb(${r},${g},${b})`;
+}
+
+function ScenarioHighlights({
+  overlay,
+  playing,
+  speed,
+}: {
+  overlay: NonNullable<IllustrativeFlow["scenarioOverlay"]>;
+  playing: boolean;
+  speed: number;
+}) {
+  const segmentsRef = useRef<InstancedMesh | null>(null);
+  const pulsesRef = useRef<InstancedMesh | null>(null);
+  const elapsed = useRef(0);
+  const reduced = useRef(false);
+  const scratch = useMemo(
+    () => ({
+      object: new Object3D(),
+      position: new Vector3(),
+      direction: new Vector3(),
+      up: new Vector3(0, 1, 0),
+    }),
+    [],
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => {
+      reduced.current = media.matches;
+    };
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const geometry = useMemo(() => {
+    const segments: Object3D["matrix"][] = [];
+    const routes: { points: Vector3[]; lengths: number[]; total: number }[] = [];
+    const object = new Object3D();
+    const up = new Vector3(0, 1, 0);
+    for (const path of overlay.paths) {
+      const points = path.points.map(([x, y]) => new Vector3(x / 10, 0.12, -y / 10));
+      const lengths: number[] = [];
+      let total = 0;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1],
+          b = points[i];
+        if (!a || !b) continue;
+        const direction = b.clone().sub(a);
+        const length = direction.length();
+        lengths.push(length);
+        total += length;
+        if (length < 0.001) continue;
+        object.position.copy(a).add(b).multiplyScalar(0.5);
+        object.quaternion.setFromUnitVectors(up, direction.normalize());
+        object.scale.set(0.4, length, 0.4);
+        object.updateMatrix();
+        segments.push(object.matrix.clone());
+      }
+      if (total > 0) routes.push({ points, lengths, total });
+    }
+    return { segments, routes };
+  }, [overlay]);
+  const segmentCount = geometry.segments.length;
+  const pulseCount = overlay.kind !== "outage" ? geometry.routes.length * 3 : 0;
+  const pulseColor = useMemo(() => cssTokenToColor("--foreground", "#ffffff"), []);
+  useEffect(() => {
+    const mesh = segmentsRef.current;
+    if (!mesh || segmentCount === 0) return;
+    geometry.segments.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+  }, [geometry, segmentCount]);
+  useFrame((_, delta) => {
+    if (playing && !reduced.current) elapsed.current += Math.min(delta, 0.05);
+    const mesh = pulsesRef.current;
+    if (!mesh || pulseCount === 0) return;
+    const { object, position, direction, up } = scratch;
+    const placed = new Array<boolean>(pulseCount).fill(false);
+    geometry.routes.forEach((route, routeIndex) => {
+      for (let pulse = 0; pulse < 3; pulse++) {
+        const index = routeIndex * 3 + pulse;
+        let distance =
+          ((elapsed.current * 0.28 * speed + pulse / 3 + routeIndex * 0.137) % 1) * route.total;
+        for (let segment = 0; segment < route.lengths.length; segment++) {
+          const length = route.lengths[segment] ?? 0;
+          const a = route.points[segment],
+            b = route.points[segment + 1];
+          if (!a || !b || length < 0.001) continue;
+          if (distance > length && segment < route.lengths.length - 1) {
+            distance -= length;
+            continue;
+          }
+          position.copy(a).lerp(b, Math.min(1, distance / length));
+          direction.copy(b).sub(a).normalize();
+          object.position.copy(position);
+          object.position.y += 0.08;
+          object.quaternion.setFromUnitVectors(up, direction);
+          object.scale.setScalar(1);
+          object.updateMatrix();
+          mesh.setMatrixAt(index, object.matrix);
+          placed[index] = true;
+          break;
+        }
+      }
+    });
+    for (let index = 0; index < pulseCount; index++) {
+      if (!placed[index]) {
+        const identity = new Object3D();
+        mesh.setMatrixAt(index, identity.matrix);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+  });
+  if (segmentCount === 0 && pulseCount === 0) return null;
+  return (
+    <group>
+      {segmentCount > 0 && (
+        <instancedMesh
+          key={`scenario-segments-${segmentCount}`}
+          ref={segmentsRef}
+          args={[undefined, undefined, segmentCount]}
+          renderOrder={10}
+        >
+          <cylinderGeometry args={[1, 1, 1, 6]} />
+          <meshBasicMaterial color={overlay.color} depthTest={false} />
+        </instancedMesh>
+      )}
+      {pulseCount > 0 && (
+        <instancedMesh
+          key={`scenario-pulses-${pulseCount}`}
+          ref={pulsesRef}
+          args={[undefined, undefined, pulseCount]}
+          renderOrder={11}
+        >
+          <coneGeometry args={[0.38, 1, 6]} />
+          <meshBasicMaterial color={pulseColor} depthTest={false} />
+        </instancedMesh>
+      )}
+    </group>
+  );
+}
 
 export function HouseModels({
   data,
@@ -124,6 +281,13 @@ export function ElectricityPaths({
   });
   return (
     <group>
+      {flow.scenarioOverlay && (
+        <ScenarioHighlights
+          overlay={flow.scenarioOverlay}
+          playing={playing}
+          speed={flow.animationSpeed || 1}
+        />
+      )}
       <lineSegments geometry={lines}>
         <lineBasicMaterial color={color} transparent opacity={0.18} />
       </lineSegments>

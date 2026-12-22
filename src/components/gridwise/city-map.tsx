@@ -1,8 +1,7 @@
 import { lazy, Suspense, memo, useMemo, useRef, useState } from "react";
-import { ClientOnly, Link } from "@tanstack/react-router";
+import { ClientOnly } from "@tanstack/react-router";
 import {
   ExternalLink,
-  Layers,
   Minus,
   Plus,
   RotateCcw,
@@ -14,10 +13,7 @@ import {
   X,
   Network,
 } from "lucide-react";
-import { EntryDialog } from "./entry-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -36,7 +32,6 @@ import {
   type GridCheck,
 } from "@/data/grid-checks";
 import { GridSelectionChecks } from "./grid-selection-checks";
-import { ScenarioSelector } from "./scenario-selector";
 import { useWorkspace } from "./workspace-store";
 import { selectedCityScenario, scenarioDisplay } from "@/data/scenario-display";
 import {
@@ -125,7 +120,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [cameraRevision, setCameraRevision] = useState(0);
   const [cameraZoom, setCameraZoom] = useState(0);
-  const [newScenario, setNewScenario] = useState(false);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [selected, setSelected] = useState<CityFeature | null>(null);
   const [layers, setLayers] = useState<Record<string, boolean>>({
@@ -212,8 +206,92 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
       </g>
     );
   }, [flow, layers]);
+  const scenarioLayer = useMemo(() => {
+    const overlay = flow.scenarioOverlay;
+    if (!layers["power"] || !overlay) return null;
+    return (
+      <g className="map-scenario-overlay" pointerEvents="none" aria-hidden="true">
+        {overlay.paths.map((path) => {
+          const d = path.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+          return (
+            <g key={path.id}>
+              <path
+                d={d}
+                fill="none"
+                strokeWidth="8"
+                vectorEffect="non-scaling-stroke"
+                style={{ stroke: "var(--border)" }}
+              />
+              <path
+                d={d}
+                fill="none"
+                stroke={overlay.color}
+                strokeWidth="4.5"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path
+                d={d}
+                fill="none"
+                strokeWidth="2.5"
+                strokeDasharray={overlay.kind === "outage" ? "3 8" : "4 14"}
+                vectorEffect="non-scaling-stroke"
+                className={overlay.kind === "outage" ? undefined : "map-scenario-pulse"}
+                style={{
+                  stroke: "var(--foreground)",
+                  animationDuration: `${1.5 / (flow.animationSpeed || 1)}s`,
+                }}
+              />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }, [flow, layers]);
   return (
-    <>
+    <div className="engineering-map-dashboard">
+      <div className="grid-map-stats" aria-label="Selection statistics">
+        {[
+          ["Buildings mapped", buildings.length],
+          ["Connected destinations", stats.destinations],
+          ["Mapped power assets", powers.length],
+          ["Illustrative paths hidden by scenario", display.disabled],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <strong>{value}</strong>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+      <p className="grid-note" role="note" data-map-illustrative-note>
+        Illustrative geographic map: feeder paths are conceptual, building links are not verified
+        electrical connections, and building usage is unknown unless mapped. This map does not
+        represent measured utility power flow or invent substations or consumption.
+      </p>
+      <div className="map-scenario-legend" role="status">
+        <span
+          className="map-scenario-swatch"
+          style={{ background: flow.scenarioOverlay?.color ?? "var(--primary)" }}
+        />
+        <div>
+          <strong>
+            {activeScenario
+              ? `${activeScenario.name} · ${activeScenario.fields["type"]}`
+              : "Baseline"}
+          </strong>
+          {flow.scenarioOverlay && (
+            <p>
+              {flow.scenarioOverlay.paths.length} highlighted illustrative paths ·{" "}
+              {layers["power"]
+                ? "Thicker traces show the scenario effect."
+                : "Enable Power paths to see the effect."}{" "}
+              {flow.scenarioOverlay.kind === "outage"
+                ? "Dashed traces mark affected paths."
+                : "Moving pulses show the illustrated direction."}
+            </p>
+          )}
+          <p aria-live="polite">{display.description}</p>
+        </div>
+      </div>
       <div className="grid-map-heading">
         <div>
           <h2>
@@ -242,55 +320,24 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
               3D city
             </Button>
           </div>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" aria-label="Map layers">
-                <Layers />
-                Layers
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="dark grid-theme w-56 space-y-4" align="end">
-              <h3 className="text-sm">Map layers</h3>
-              {[
-                ["buildings", "Buildings"],
-                ["roads", "Streets"],
-                ["power", "Electricity paths"],
-              ].map(
-                ([key, label]) =>
-                  key && (
-                    <label key={key} className="flex gap-3 items-center text-sm">
-                      <Checkbox
-                        checked={layers[key] ?? false}
-                        onCheckedChange={(checked) =>
-                          setLayers((l) => ({ ...l, [key]: checked === true }))
-                        }
-                      />
-                      {label}
-                    </label>
-                  ),
-              )}
-            </PopoverContent>
-          </Popover>
+          {(
+            [
+              ["roads", "Streets"],
+              ["buildings", "Buildings"],
+              ["power", "Power paths"],
+            ] as const
+          ).map(([key, label]) => (
+            <Button
+              key={key}
+              variant={layers[key] ? "secondary" : "outline"}
+              aria-pressed={!!layers[key]}
+              onClick={() => setLayers((current) => ({ ...current, [key]: !current[key] }))}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
       </div>
-      <div className="grid-map-stats" aria-label="Selection statistics">
-        {[
-          ["Buildings mapped", buildings.length],
-          ["Connected destinations", stats.destinations],
-          ["Mapped power assets", powers.length],
-          ["Illustrative paths hidden by scenario", display.disabled],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <strong>{value}</strong>
-            <span>{label}</span>
-          </div>
-        ))}
-      </div>
-      <p className="grid-note" role="note" data-map-illustrative-note>
-        Illustrative geographic map: feeder paths are conceptual, building links are not verified
-        electrical connections, and building usage is unknown unless mapped. This map does not
-        represent measured utility power flow or invent substations or consumption.
-      </p>
       <div className="workspace city-electricity-workspace">
         <section
           className="network-work"
@@ -374,6 +421,7 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                     )}
                   </>
                 )}
+                {scenarioLayer}
                 {layers["power"] &&
                   powers.map((f) => {
                     if (f.points.length > 1)
@@ -663,27 +711,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                 </p>
               </div>
               <div className="grid-panel-section">
-                <div className="flex justify-between items-center">
-                  <h3 className="grid-section-title">Scenario</h3>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Create scenario"
-                    title="Create scenario"
-                    onClick={() => setNewScenario(true)}
-                  >
-                    <Plus />
-                  </Button>
-                </div>
-                <ScenarioSelector />
-                <p className="grid-note" aria-live="polite">
-                  {display.description}
-                </p>
-                <Link to="/engineer/power-flow" className="grid-source-link">
-                  Inspect calculated Power Flow <ExternalLink size={12} />
-                </Link>
-              </div>
-              <div className="grid-panel-section">
                 <h3 className="grid-section-title">Drawn connections</h3>
                 {[
                   ["Destinations", String(stats.destinations)],
@@ -812,7 +839,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
         </span>
         <span className="text-muted-foreground">Not a live electrical simulation</span>
       </div>
-      {newScenario && <EntryDialog kind="scenario" onClose={() => setNewScenario(false)} />}
-    </>
+    </div>
   );
 }

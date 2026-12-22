@@ -22,6 +22,25 @@ const scenario = (type: string, intensity = "50"): WorkspaceEntry => ({
   fields: { type, intensity, cityId: "1" },
 });
 describe("Active diagram scenarios", () => {
+  it("retains highlighted outage traces even when baseline paths are hidden", () => {
+    const display = scenarioDisplay(flow, scenario("Generator outage", "50"));
+    expect(display.flow.scenarioOverlay?.kind).toBe("outage");
+    expect(display.flow.scenarioOverlay?.paths).toHaveLength(2);
+    expect(display.flow.paths).toHaveLength(2);
+    expect(
+      scenarioDisplay(flow, scenario("Generator outage", "0")).flow.scenarioOverlay,
+    ).toBeUndefined();
+    expect(scenarioDisplay(flow, undefined).flow.scenarioOverlay).toBeUndefined();
+  });
+  it.each([
+    ["Heat wave", "demand"],
+    ["Increased solar generation", "solar"],
+    ["Battery deployment", "storage"],
+  ])("provides a distinct map highlight for %s", (type, kind) => {
+    const overlay = scenarioDisplay(flow, scenario(type)).flow.scenarioOverlay;
+    expect(overlay?.kind).toBe(kind);
+    expect(overlay?.paths).toHaveLength(2);
+  });
   it("switches the map effect immediately to the clicked scenario without accumulating effects", () => {
     const outage = { ...scenario("Generator outage", "100"), id: "outage" };
     const solar = { ...scenario("Increased solar generation", "100"), id: "solar" };
@@ -40,13 +59,19 @@ describe("Active diagram scenarios", () => {
     expect(selectedCityScenario([], 1, "s")).toBeUndefined();
     expect(selectedCityScenario([scenario("Heat wave")], 2, "s")).toBeUndefined();
   });
-  it.each(["Generator outage", "Transmission line outage", "Transformer overload"])(
+  it.each(["Generator outage", "Transmission line outage", "Battery outage"])(
     "%s disables paths at the chosen visual intensity",
     (type) => {
       expect(scenarioDisplay(flow, scenario(type)).flow.paths).toHaveLength(2);
       expect(scenarioDisplay(flow, scenario(type, "100")).flow.paths).toHaveLength(0);
     },
   );
+  it("highlights transformer overload without depicting an outage", () => {
+    const display = scenarioDisplay(flow, scenario("Transformer overload"));
+    expect(display.flow.scenarioOverlay?.kind).toBe("overload");
+    expect(display.flow.paths).toEqual(flow.paths);
+    expect(display.description).toContain("no calculated electrical model");
+  });
   it.each(["Heat wave", "Demand surge", "Increased EV adoption"])(
     "%s changes marker animation without inventing load",
     (type) => {

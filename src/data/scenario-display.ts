@@ -8,6 +8,14 @@ const DIRECTIONS: [string, number, number][] = [
   ["north", 0, -1],
 ];
 
+export const SCENARIO_COLORS = {
+  demand: "#38bdf8",
+  outage: "#fb7185",
+  solar: "#2dd4bf",
+  storage: "#60a5fa",
+  overload: "#fb923c",
+} as const;
+
 export function scopeAngle(scope: string | undefined): number {
   const text = (scope ?? "").toLowerCase();
   let x = 0;
@@ -58,12 +66,15 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
   let description = "Illustrative map styling only (baseline); not calculated power flow.";
   if (
     scenario &&
-    ["Generator outage", "Transmission line outage", "Transformer overload"].includes(type || "")
+    ["Generator outage", "Transmission line outage", "Battery outage"].includes(type || "")
   ) {
     const removed = Math.round(paths.length * fraction);
     const hit = affectedIndices(flow, removed, scope);
     paths = paths.filter((_, i) => !hit.has(i));
     description = `${removed} illustrative map paths hidden around the provider connection; this is map styling only, not a predicted outage or calculated line outage.${areaText}${durationText}`;
+  } else if (scenario && type === "Transformer overload") {
+    description =
+      "Orange traces illustrate the selected area only. Transformer overload has no calculated electrical model yet.";
   } else if (
     scenario &&
     ["Heat wave", "Demand surge", "Increased EV adoption"].includes(type || "")
@@ -89,8 +100,38 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
   } else if (scenario)
     description =
       "This scenario has no defined illustrative map styling; inspect Power Flow for calculated electrical effects.";
+  const kind: keyof typeof SCENARIO_COLORS | null =
+    !scenario || intensity === 0
+      ? null
+      : ["Generator outage", "Transmission line outage", "Battery outage"].includes(type || "")
+        ? "outage"
+        : type === "Transformer overload"
+          ? "overload"
+          : ["Heat wave", "Demand surge", "Increased EV adoption"].includes(type || "")
+            ? "demand"
+            : type === "Increased solar generation"
+              ? "solar"
+              : type === "Battery deployment"
+                ? "storage"
+                : null;
+  const count =
+    kind === "demand"
+      ? Math.ceil(flow.paths.length * fraction)
+      : Math.round(flow.paths.length * fraction);
+  const affected = kind ? affectedIndices(flow, count, scope) : new Set<number>();
+  const displayedById = new Map(paths.map((path) => [path.id, path]));
+  const scenarioOverlay: IllustrativeFlow["scenarioOverlay"] = kind
+    ? {
+        kind,
+        color: SCENARIO_COLORS[kind],
+        // Keep outage traces visible even when the underlying illustrative paths are hidden.
+        paths: flow.paths.flatMap((path, index) =>
+          affected.has(index) ? [displayedById.get(path.id) ?? path] : [],
+        ),
+      }
+    : undefined;
   return {
-    flow: { ...flow, paths, animationSpeed: speed },
+    flow: { ...flow, paths, animationSpeed: speed, scenarioOverlay },
     intensity,
     description,
     disabled: flow.paths.length - paths.length,

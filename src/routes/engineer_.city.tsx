@@ -1,14 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { EngineeringWorkspace } from "@/components/gridwise/grid-workspace";
-import { pageHead } from "@/components/gridwise/shared";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+
 export const Route = createFileRoute("/engineer_/city")({
-  head: () =>
-    pageHead(
-      "City digital twin",
-      "Explore geographically matched 2D and 3D city buildings, streets and mapped power assets.",
-    ),
-  component: Page,
+  beforeLoad: () => {
+    throw redirect({ to: "/engineer", replace: true });
+  },
 });
-function Page() {
-  return <EngineeringWorkspace type="city" />;
-}

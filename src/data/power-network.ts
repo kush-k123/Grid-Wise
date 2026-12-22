@@ -22,6 +22,13 @@ export function sourceCandidates(data: CityDataset): CityFeature[] {
 }
 export type IllustrativeFlow = {
   animationSpeed?: number;
+  scenarioOverlay?:
+    | {
+        kind: "demand" | "outage" | "solar" | "storage" | "overload";
+        color: string;
+        paths: { id: string; points: [number, number][] }[];
+      }
+    | undefined;
   source: [number, number];
   sourceFeature: CityFeature | undefined;
   homes: CityFeature[];

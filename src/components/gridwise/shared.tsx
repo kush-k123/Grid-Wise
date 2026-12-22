@@ -4,15 +4,11 @@ import {
   ArrowRight,
   Bell,
   ChevronDown,
-  Cpu,
-  FileText,
-  Gauge,
   Home,
   LayoutDashboard,
   Menu,
   MapPin,
   Moon,
-  Network,
   Settings,
   Sun,
   UserRound,
@@ -84,14 +80,7 @@ const consumerNav = [
   { name: "Insights", path: "/consumer/savings", icon: BarChart3 },
   { name: "Goals", path: "/consumer/goals", icon: Target },
 ] as const;
-const engineerNav = [
-  { name: "Geographic map", path: "/engineer", icon: MapPin },
-  { name: "Network editor", path: "/engineer/topology", icon: Network },
-  { name: "Power flow", path: "/engineer/power-flow", icon: Zap },
-  { name: "Scenarios", path: "/engineer/scenarios", icon: Gauge },
-  { name: "Assets", path: "/engineer/assets", icon: Cpu },
-  { name: "Reports", path: "/engineer/reports", icon: FileText },
-] as const;
+const engineerNav = [{ name: "Geographic map", path: "/engineer", icon: MapPin }] as const;
 export function AppShell({
   mode,
   children,
@@ -146,12 +135,6 @@ export function AppShell({
               <Settings size={17} />
               <span>Settings</span>
             </button>
-          )}
-          {engineer && !appMode && (
-            <Link to="/engineer/city" title="City visualization">
-              <MapPin size={16} />
-              <span>City visualization</span>
-            </Link>
           )}
           {!appMode && (
             <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">

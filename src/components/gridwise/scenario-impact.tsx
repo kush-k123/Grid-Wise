@@ -94,13 +94,13 @@ export function ScenarioImpactPanel() {
         action={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
-              <Link to="/engineer/power-flow">
+              <Link to="/engineer">
                 <Zap />
                 Open Power Flow
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to="/engineer/topology">
+              <Link to="/engineer">
                 <Network />
                 Open 2D / 3D network
               </Link>
@@ -222,9 +222,9 @@ export function ScenarioImpactPanel() {
           {scenario && (
             <>
               <h4 className="mt-5 text-xs text-muted-foreground">
-                Duration simulation ({fmt2(impact.simulation.durationHours)} h, {impact.simulation.stepCount}{" "}
-                {impact.simulation.stepCount === 1 ? "step" : "steps"} of{" "}
-                {fmt2(impact.simulation.timeStepHours)} h)
+                Duration simulation ({fmt2(impact.simulation.durationHours)} h,{" "}
+                {impact.simulation.stepCount} {impact.simulation.stepCount === 1 ? "step" : "steps"}{" "}
+                of {fmt2(impact.simulation.timeStepHours)} h)
               </h4>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-2">
                 <ChangeMetric
@@ -266,14 +266,14 @@ export function ScenarioImpactPanel() {
               </div>
               <p className="grid-note" data-duration-simulation>
                 Duration {fmt2(impact.simulation.durationHours)} h · peak unserved{" "}
-                {fmt2(impact.simulation.maxUnservedMwAfter)} MW · battery SOC evolves between
-                steps
+                {fmt2(impact.simulation.maxUnservedMwAfter)} MW · battery SOC evolves between steps
                 {Object.keys(impact.simulation.finalSocPctAfter).length > 0 &&
                   ` · final SOC ${Object.entries(impact.simulation.finalSocPctAfter)
                     .map(([id, soc]) => `${id}: ${fmt2(soc)}%`)
                     .join(", ")}`}
-                . Average demand is {fmt2(impact.simulation.after.demandMwh / impact.simulation.durationHours)}{" "}
-                MW over this duration.
+                . Average demand is{" "}
+                {fmt2(impact.simulation.after.demandMwh / impact.simulation.durationHours)} MW over
+                this duration.
               </p>
             </>
           )}
@@ -359,7 +359,7 @@ export function ScenarioImpactPanel() {
               exists.
             </p>
             <Button asChild variant="ghost" size="sm" className="mt-2">
-              <Link to="/engineer/power-flow">
+              <Link to="/engineer">
                 Inspect full power flow
                 <ArrowRight />
               </Link>

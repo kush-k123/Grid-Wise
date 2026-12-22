@@ -1,14 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ScenarioPage } from "@/components/gridwise/grid-workspace";
-import { pageHead } from "@/components/gridwise/shared";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+
 export const Route = createFileRoute("/engineer_/scenarios")({
-  head: () =>
-    pageHead(
-      "Scenario testing",
-      "Create location-linked grid scenarios and compare their calculated effects on loads, generation, storage and lines.",
-    ),
-  component: Page,
+  beforeLoad: () => {
+    throw redirect({ to: "/engineer", replace: true });
+  },
 });
-function Page() {
-  return <ScenarioPage />;
-}

@@ -1,7 +1,24 @@
-import { Check, Gauge, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { Check, Gauge, RotateCcw, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useGridScenario } from "./use-grid-scenario";
-export function ScenarioSelector() {
+import { useWorkspace } from "./workspace-store";
+import type { WorkspaceEntry } from "@/data/workspace";
+export function ScenarioSelector({ allowDelete = false }: { allowDelete?: boolean }) {
+  const { removeEntry } = useWorkspace();
+  const [deleteTarget, setDeleteTarget] = useState<WorkspaceEntry | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const {
     scenarios,
     scenario: active,
@@ -9,10 +26,25 @@ export function ScenarioSelector() {
     setActiveScenarioId,
     resetScenario,
   } = useGridScenario();
+  function requestDelete(entry: WorkspaceEntry) {
+    setDeleteTarget(entry);
+  }
+  async function confirmDelete(entry: WorkspaceEntry) {
+    setDeletingId(entry.id);
+    try {
+      await removeEntry(entry.id);
+      if (active?.id === entry.id) resetScenario();
+      toast.success(`Deleted ${entry.name}`);
+    } catch {
+      toast.error("Could not delete the scenario. Please try again.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
   return (
     <div className="my-4" aria-label="Active scenario controls">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="block text-xs">Active scenario</span>
+      <div className="scenario-selector-heading flex items-center justify-between gap-2 mb-2">
+        <span className="scenario-selector-label block text-xs">Active scenario</span>
         <Button
           type="button"
           variant="outline"
@@ -25,7 +57,11 @@ export function ScenarioSelector() {
           <span>Reset</span>
         </Button>
       </div>
-      <div className="space-y-1 max-h-64 overflow-y-auto" role="group" aria-label="Active scenario">
+      <div
+        className="scenario-selector-options space-y-1 max-h-64 overflow-y-auto"
+        role="group"
+        aria-label="Active scenario"
+      >
         <Button
           variant={!active ? "secondary" : "ghost"}
           aria-pressed={!active}
@@ -36,16 +72,30 @@ export function ScenarioSelector() {
           <span className="min-w-0 break-words">Baseline · no scenario</span>
         </Button>
         {scenarios.map((entry) => (
-          <Button
-            key={entry.id}
-            variant={active?.id === entry.id ? "secondary" : "ghost"}
-            aria-pressed={active?.id === entry.id}
-            className="w-full justify-start h-auto py-3 whitespace-normal text-left"
-            onClick={() => setActiveScenarioId(entry.id)}
-          >
-            {active?.id === entry.id ? <Check size={14} /> : <Gauge size={14} />}
-            <span className="min-w-0 break-words">{entry.name}</span>
-          </Button>
+          <div key={entry.id} className="flex items-center gap-1">
+            <Button
+              variant={active?.id === entry.id ? "secondary" : "ghost"}
+              aria-pressed={active?.id === entry.id}
+              className="min-w-0 flex-1 justify-start h-auto py-3 whitespace-normal text-left"
+              onClick={() => setActiveScenarioId(entry.id)}
+            >
+              {active?.id === entry.id ? <Check size={14} /> : <Gauge size={14} />}
+              <span className="min-w-0 break-words">{entry.name}</span>
+            </Button>
+            {allowDelete && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={deletingId !== null}
+                aria-label={`Delete scenario ${entry.name}`}
+                title="Delete scenario"
+                onClick={() => requestDelete(entry)}
+              >
+                <Trash2 size={16} />
+              </Button>
+            )}
+          </div>
         ))}
       </div>
       <p className="text-[10px] text-muted-foreground leading-5 mt-2" data-scenario-selector-note>
@@ -55,6 +105,31 @@ export function ScenarioSelector() {
             ? "No scenario applied."
             : "Create a city scenario to apply it to the grid."}
       </p>
+      <AlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete scenario</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete &quot;{deleteTarget?.name}&quot;? This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (deleteTarget) void confirmDelete(deleteTarget);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
