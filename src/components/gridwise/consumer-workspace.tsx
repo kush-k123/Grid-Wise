@@ -916,7 +916,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                             {energy ? (
                               <>
                                 {formatKwh(energy.kwh)} kWh
-                                {mobileStandalone && electricityRate > 0 && (
+                                {electricityRate > 0 && (
                                   <small className="block text-muted-foreground mt-1">
                                     Est. ${(energy.kwh * electricityRate).toFixed(2)}/mo
                                     {applianceTotalKwh > 0
@@ -1327,7 +1327,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   return (
-    <AppShell mode="consumer" title="Savings Opportunities" embedded={embedded}>
+    <AppShell mode="consumer" title={mobileStandalone ? "Savings Opportunities" : "Insights"} embedded={embedded}>
       <div
         id={embedded ? "savings" : undefined}
         className={embedded ? "scroll-mt-6" : "page-content"}
@@ -1378,7 +1378,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
           </section>
         )}
         <PageHeading
-          title="Savings opportunities"
+          title={mobileStandalone ? "Savings opportunities" : "Insights"}
           description="Estimated ways to reduce electricity use and track the changes as goals."
           action={
             <Button variant="outline" onClick={() => setCreatingGoal(true)}>
@@ -1777,11 +1777,9 @@ export function GoalsPage({ embedded = false }: { embedded?: boolean }) {
           title="Your goals"
           description="Track the savings opportunities you chose from the Savings tab."
           action={
-            mobileStandalone ? (
-              <Button onClick={() => setDialog("new")}>
-                <Plus /> New goal
-              </Button>
-            ) : undefined
+            <Button onClick={() => setDialog("new")}>
+              <Plus /> New goal
+            </Button>
           }
         />
         {goals.length === 0 ? (

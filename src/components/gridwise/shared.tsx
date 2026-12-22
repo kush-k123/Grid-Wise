@@ -79,7 +79,9 @@ export function SiteHeader({ showHomeEnergy = true }: { showHomeEnergy?: boolean
 }
 const consumerNav = [
   { name: "Overview", path: "/consumer", icon: LayoutDashboard },
-  { name: "Home Energy", path: "/consumer/home-energy", icon: Zap },
+  { name: "Appliances", path: "/consumer/appliances", icon: Zap },
+  { name: "Insights", path: "/consumer/savings", icon: BarChart3 },
+  { name: "Goals", path: "/consumer/goals", icon: Target },
 ] as const;
 const engineerNav = [
   { name: "Electricity map", path: "/engineer", icon: MapPin },
@@ -110,12 +112,18 @@ export function AppShell({
   if (embedded) return <>{children}</>;
   return (
     <div
-      className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName} ${!engineer && mobileStandalone ? "mobile-consumer-shell" : ""}`}
+      className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName} ${!engineer && mobileStandalone ? "mobile-consumer-shell" : ""} ${!engineer && !mobileStandalone ? "consumer-desktop-shell" : ""}`}
     >
       <aside className="app-sidebar">
         <Brand />
         <div>
-          <p className="mode-label">{engineer ? "Grid workspace" : "Your home, connected"}</p>
+          <p className="mode-label">
+            {engineer
+              ? "Grid workspace"
+              : mobileStandalone
+                ? "Your home, connected"
+                : "Home workspace"}
+          </p>
           <nav className="side-links">
             {(engineer ? engineerNav : consumerNav).map((item) => (
               <Link
@@ -131,6 +139,12 @@ export function AppShell({
           </nav>
         </div>
         <div className="sidebar-bottom">
+          {!engineer && !mobileStandalone && (
+            <button type="button" className="desktop-settings" onClick={() => setDialog("profile")}>
+              <Settings size={17} />
+              <span>Settings</span>
+            </button>
+          )}
           {engineer && !appMode && (
             <Link to="/engineer/city" title="City visualization">
               <MapPin size={16} />
@@ -179,9 +193,11 @@ export function AppShell({
               {engineer
                 ? (dataset?.city.name ?? "Your grid")
                 : profile?.displayName || "Your household"}
-              <small className="block text-muted-foreground text-[9px] mt-1">
-                {engineer ? "Session workspace" : "Browser-local workspace"}
-              </small>
+              {engineer && (
+                <small className="block text-muted-foreground text-[9px] mt-1">
+                  Session workspace
+                </small>
+              )}
             </div>
             {!engineer && (
               <Button
