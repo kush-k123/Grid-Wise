@@ -1,9 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/components/gridwise/auth-store";
 import { Onboarding, ONBOARDING_COMPLETION_KEY } from "@/components/gridwise/onboarding";
-import { OverviewReplayButton } from "@/components/gridwise/consumer-workspace";
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", async (importOriginal) => {
@@ -12,10 +10,17 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 function renderOnboarding(onDone = vi.fn()) {
-  return { onDone, ...render(<AuthProvider><Onboarding onDone={onDone} /></AuthProvider>) };
+  return {
+    onDone,
+    ...render(
+      <AuthProvider>
+        <Onboarding onDone={onDone} />
+      </AuthProvider>,
+    ),
+  };
 }
 
-describe("onboarding completion and replay", () => {
+describe("onboarding completion", () => {
   beforeEach(() => {
     const values = new Map<string, string>();
     Object.defineProperty(window, "localStorage", {
@@ -46,21 +51,5 @@ describe("onboarding completion and replay", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to GridWise" }));
     expect(onDone).toHaveBeenCalledOnce();
     expect(window.localStorage.getItem(ONBOARDING_COMPLETION_KEY)).toBe("yes");
-  });
-
-  it("replays onboarding when the mobile overview button is tapped", () => {
-    function ReplayHarness() {
-      const [showing, setShowing] = useState(false);
-      return <>
-        <p>Overview</p>
-        <OverviewReplayButton onClick={() => { window.scrollTo({ top: 0, behavior: "auto" }); setShowing(true); }} />
-        {showing && <AuthProvider><Onboarding onDone={() => setShowing(false)} /></AuthProvider>}
-      </>;
-    }
-    render(<ReplayHarness />);
-    const button = screen.getByRole("button", { name: "View onboarding again" });
-    expect(button).toHaveClass("md:hidden", "min-h-11");
-    fireEvent.click(button);
-    expect(screen.getByRole("heading", { name: "Welcome to GridWise" })).toBeInTheDocument();
   });
 });

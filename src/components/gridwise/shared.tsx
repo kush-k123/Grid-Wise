@@ -17,6 +17,8 @@ import {
   UserRound,
   Wrench,
   Zap,
+  BarChart3,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -25,7 +27,7 @@ import { useAuth } from "./auth-store";
 import { AccountPanel } from "./account-panel";
 import { useConsumerTheme } from "./consumer-theme";
 import { Button } from "@/components/ui/button";
-import { useAppMode } from "./app-mode";
+import { useAppMode, useStandaloneMobileMode } from "./app-mode";
 import {
   Dialog,
   DialogContent,
@@ -58,11 +60,18 @@ export function SiteHeader({ showHomeEnergy = true }: { showHomeEnergy?: boolean
       <nav className={`site-nav${showHomeEnergy ? "" : " site-nav-centered"}`}>
         <Brand />
         <div className="site-nav-links">
-          {!appMode && <Link to="/" activeOptions={{ exact: true }}>
-            Home
-          </Link>}
+          {!appMode && (
+            <Link to="/" activeOptions={{ exact: true }}>
+              Home
+            </Link>
+          )}
           <Link to="/consumer">Consumer</Link>
-          {!appMode && <><Link to="/engineer">Grid Simulator</Link><Link to="/judges">For Judges</Link></>}
+          {!appMode && (
+            <>
+              <Link to="/engineer">Grid Simulator</Link>
+              <Link to="/judges">For Judges</Link>
+            </>
+          )}
         </div>
       </nav>
     </header>
@@ -94,12 +103,15 @@ export function AppShell({
   const [dialog, setDialog] = useState<"profile" | "notifications" | null>(null);
   const engineer = mode === "engineer";
   const appMode = useAppMode();
+  const mobileStandalone = useStandaloneMobileMode();
   const { dataset } = useCity();
   const { profile } = useAuth();
   const consumerTheme = useConsumerTheme();
   if (embedded) return <>{children}</>;
   return (
-    <div className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName}`}>
+    <div
+      className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName} ${!engineer && mobileStandalone ? "mobile-consumer-shell" : ""}`}
+    >
       <aside className="app-sidebar">
         <Brand />
         <div>
@@ -125,20 +137,38 @@ export function AppShell({
               <span>City visualization</span>
             </Link>
           )}
-          {!appMode && <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
-            <Wrench size={16} />
-            <span>
-              {engineer ? "Consumer energy" : "Engineering mode"}{" "}
-              <ArrowRight size={12} className="inline ml-1" />
-            </span>
-          </Link>}
-          {!appMode && <Link to="/" title="Back to home">
-            <Home size={16} />
-            <span>Back to home</span>
-          </Link>}
+          {!appMode && (
+            <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
+              <Wrench size={16} />
+              <span>
+                {engineer ? "Consumer energy" : "Engineering mode"}{" "}
+                <ArrowRight size={12} className="inline ml-1" />
+              </span>
+            </Link>
+          )}
+          {!appMode && (
+            <Link to="/" title="Back to home">
+              <Home size={16} />
+              <span>Back to home</span>
+            </Link>
+          )}
         </div>
       </aside>
       <div className="app-main">
+        {!engineer && mobileStandalone && (
+          <header className="mobile-consumer-header">
+            <span aria-hidden="true" />
+            <span className="mobile-header-title" />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Profile and settings"
+              onClick={() => setDialog("profile")}
+            >
+              <Settings size={18} />
+            </Button>
+          </header>
+        )}
         <header className="app-topbar">
           <div className="topbar-breadcrumb">
             {engineer ? "Engineering" : "Consumer Energy"} <span className="mx-3">/</span>{" "}
@@ -188,6 +218,29 @@ export function AppShell({
           </div>
         </header>
         {children}
+        {!engineer && mobileStandalone && (
+          <nav className="mobile-consumer-nav" aria-label="Consumer navigation">
+            {(
+              [
+                ["Overview", "/consumer", LayoutDashboard],
+                ["Appliances", "/consumer/appliances", Zap],
+                ["Insights", "/consumer/savings", BarChart3],
+                ["Goals", "/consumer/goals", Target],
+              ] as const
+            ).map(([label, path, Icon]) => (
+              <Link
+                key={label}
+                to={path}
+                activeOptions={{ exact: true }}
+                activeProps={{ className: "active" }}
+                aria-label={label}
+              >
+                <Icon size={19} strokeWidth={1.8} />
+                <span>{label}</span>
+              </Link>
+            ))}
+          </nav>
+        )}
         {engineer && (
           <div className="status-bar">
             <span className="flex gap-2 items-center">Your grid workspace</span>
@@ -201,7 +254,13 @@ export function AppShell({
           if (!open) setDialog(null);
         }}
       >
-        <DialogContent className={engineer ? undefined : consumerTheme.dialogClassName}>
+        <DialogContent
+          className={
+            engineer
+              ? undefined
+              : `${consumerTheme.dialogClassName}${mobileStandalone ? " mobile-consumer-dialog" : ""}`
+          }
+        >
           <DialogHeader>
             <DialogTitle>{dialog === "profile" ? "Your workspace" : "Notifications"}</DialogTitle>
             <DialogDescription>

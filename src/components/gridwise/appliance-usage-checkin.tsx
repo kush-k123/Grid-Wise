@@ -43,6 +43,7 @@ import {
 import type { WorkspaceEntry } from "@/data/workspace";
 import { useWorkspace } from "./workspace-store";
 import { useConsumerTheme } from "./consumer-theme";
+import { useStandaloneMobileMode } from "./app-mode";
 
 const frequencyLabel: Record<UsageFrequency, string> = {
   daily: "day",
@@ -77,6 +78,7 @@ export function ApplianceUsageCheckin({
 }) {
   const { saveEntry } = useWorkspace();
   const { dialogClassName: consumerDialogClass } = useConsumerTheme();
+  const mobileStandalone = useStandaloneMobileMode();
   const rated = ratedWatts(appliance);
   const defaultMode: UsageMode = isCycleBasedAppliance(appliance) ? "cycle" : "runtime";
   const existing = usageScheduleFromFields(appliance.fields);
@@ -235,7 +237,9 @@ export function ApplianceUsageCheckin({
         if (!open) onClose();
       }}
     >
-      <DialogContent className={`max-h-[90vh] overflow-y-auto ${consumerDialogClass}`}>
+      <DialogContent
+        className={`max-h-[90vh] overflow-y-auto ${consumerDialogClass}${mobileStandalone ? " mobile-consumer-dialog" : ""}`}
+      >
         <DialogHeader>
           <DialogTitle>How do you use your {appliance.name}?</DialogTitle>
           <DialogDescription>

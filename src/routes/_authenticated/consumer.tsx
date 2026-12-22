@@ -19,10 +19,7 @@ function Page() {
     try { completed = window.localStorage.getItem(ONBOARDING_COMPLETION_KEY) === "yes"; } catch { /* Storage may be unavailable. */ }
     setShowOnboarding((appMode || replay) && (replay || !completed));
   }, [appMode]);
-  if (showOnboarding === null) return null;
+  if (showOnboarding === null) return <div className="consumer-mode-loading" aria-busy="true" />;
   if (showOnboarding) return <Onboarding onDone={() => setShowOnboarding(false)} />;
-  return <ConsumerOverview onReplayOnboarding={() => {
-    window.scrollTo({ top: 0, behavior: "auto" });
-    setShowOnboarding(true);
-  }} />;
+  return <ConsumerOverview />;
 }

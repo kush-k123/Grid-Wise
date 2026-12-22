@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { identifyAppliance, type ApplianceIdentification } from "@/lib/appliance-scan.functions";
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/appliance-scan-validation";
+import { useStandaloneMobileMode } from "./app-mode";
 
 type AllowedMimeType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
@@ -54,6 +55,7 @@ export function AppliancePhotoScan({
   applianceLabel: string;
   stickerLocation: string | null;
 }) {
+  const mobileStandalone = useStandaloneMobileMode();
   const input = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export function AppliancePhotoScan({
             className="h-24 w-32 object-contain rounded-md"
           />
         ) : (
-          <UploadCloud size={30} className="text-success" />
+          <UploadCloud size={30} className={mobileStandalone ? "text-[#A78BFA]" : "text-success"} />
         )}
         <div>
           <h2 className="max-w-full break-words text-sm">

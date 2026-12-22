@@ -42,6 +42,7 @@ import { AppliancePhotoScan } from "./appliance-photo-scan";
 import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
 import { useWorkspace } from "./workspace-store";
 import { useConsumerTheme } from "./consumer-theme";
+import { useStandaloneMobileMode } from "./app-mode";
 import { useCity } from "./city-store";
 import {
   getAiGoalQuota,
@@ -122,6 +123,9 @@ export function EntryDialog({
   const { state, saveEntry, applianceSaving, recentAiGoalSuggestions, recordAiGoalSuggestion } =
     useWorkspace();
   const { dialogClassName: consumerDialogClass } = useConsumerTheme();
+  const mobileStandalone = useStandaloneMobileMode();
+  const applianceDialogRef = useRef<HTMLDivElement>(null);
+  const focusDialogOnOpen = kind === "appliance";
   const [submitting, setSubmitting] = useState(false);
   const [usageEditorOpen, setUsageEditorOpen] = useState(false);
   const [usageSourceEntry, setUsageSourceEntry] = useState<WorkspaceEntry | undefined>(
@@ -526,7 +530,14 @@ export function EntryDialog({
           }}
         >
           <DialogContent
-            className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : consumerDialogClass}`}
+            ref={applianceDialogRef}
+            tabIndex={focusDialogOnOpen ? -1 : undefined}
+            onOpenAutoFocus={(event) => {
+              if (!focusDialogOnOpen) return;
+              event.preventDefault();
+              applianceDialogRef.current?.focus({ preventScroll: true });
+            }}
+            className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : `${consumerDialogClass}${mobileStandalone ? " mobile-consumer-dialog" : ""}`}`}
           >
             <DialogHeader>
               <DialogTitle>
@@ -624,7 +635,7 @@ export function EntryDialog({
                     ? "Appliance name"
                     : "Name"}
                 <input
-                  autoFocus
+                  autoFocus={!focusDialogOnOpen}
                   id="entry-name"
                   required
                   value={name}
