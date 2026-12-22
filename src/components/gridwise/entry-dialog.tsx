@@ -31,10 +31,7 @@ import {
   operatingAssumption,
   validateOperatingAssumptionInputs,
 } from "@/data/appliance-assumptions";
-import {
-  MAX_USAGE_HISTORY_CHARS,
-  validateUsageHistoryField,
-} from "@/data/appliance-usage-history";
+import { MAX_USAGE_HISTORY_CHARS, validateUsageHistoryField } from "@/data/appliance-usage-history";
 import {
   usageScheduleFieldsFor,
   usageScheduleFromFields,
@@ -521,399 +518,451 @@ export function EntryDialog({
 
   return (
     <>
-    {!usageEditorOpen && (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent
-        className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : consumerDialogClass}`}
-      >
-        <DialogHeader>
-          <DialogTitle>
-            {entry ? "Edit" : "Add"} {definition.label}
-          </DialogTitle>
-          <DialogDescription>
-            {kind === "appliance"
-              ? "Photograph the appliance information sticker or rating label to extract readable details. Review and edit every suggested field before saving. Appliances are saved in this browser."
-              : "Enter your own details. Entries stay in this session only."}
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={submit}
-          onInvalid={(e) => {
-            const target = e.target as HTMLInputElement | HTMLSelectElement;
-            toast.error(
-              target.validationMessage || "Please fill in the required appliance details.",
-            );
+      {!usageEditorOpen && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) onClose();
           }}
-          className="space-y-5"
         >
-          {kind === "goal" && !entry && (
-            <section className="space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={
-                  generatingGoal ||
-                  submitting ||
-                  aiQuotaLoading ||
-                  Boolean(aiQuotaError) ||
-                  !aiGoalQuota ||
-                  (aiGoalQuota !== null && aiGoalQuota.used >= aiGoalQuota.limit)
-                }
-                onClick={() => void makeGoalWithAi()}
-                aria-busy={generatingGoal}
-              >
-                {generatingGoal ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
-                {generatingGoal ? "Making a suggestion…" : "Make with AI"}
-              </Button>
-              {aiQuotaLoading && (
-                <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
-                  Checking today’s AI goal limit…
-                </p>
-              )}
-              {aiQuotaError && (
-                <p className="text-xs text-destructive" role="alert">
-                  {aiQuotaError}
-                </p>
-              )}
-              {aiGoalQuota && aiGoalQuota.used < aiGoalQuota.limit && (
-                <p className="text-xs text-muted-foreground">
-                  {aiGoalQuota.limit - aiGoalQuota.used} of {aiGoalQuota.limit} AI drafts left
-                  today.{" "}
-                  {aiGoalQuota.scope === "network"
-                    ? "The server limit is shared by requests from the same network; it is not account-based."
-                    : "The server is using a shared limit because it cannot identify the client network."}{" "}
-                  Manual goals are unlimited.
-                </p>
-              )}
-              {aiGoalQuota && aiGoalQuota.used >= aiGoalQuota.limit && (
-                <p className="text-xs text-muted-foreground" role="status">
-                  You’ve used all {aiGoalQuota.limit} AI goal suggestions for today. This limit
-                  {aiGoalQuota.scope === "network"
-                    ? " is shared by requests from the same network"
-                    : " is shared by unidentified requests on this server"}{" "}
-                  and resets tomorrow in your local time. Manual goal creation is still available.
-                </p>
-              )}
-              {generatingGoal && (
-                <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
-                  Looking at your appliance and usage details…
-                </p>
-              )}
-              {goalSuggestionError && (
-                <p className="text-xs text-destructive" role="alert">
-                  {goalSuggestionError} You can still enter a goal manually.
-                </p>
-              )}
-            </section>
-          )}
-          {kind === "appliance" && (
-            <AppliancePhotoScan
-              onApply={applyScan}
-              applianceLabel={stickerApplianceLabel}
-              stickerLocation={stickerLocation}
-            />
-          )}
-          <label className="block text-xs" htmlFor="entry-name">
-            {kind === "usage" ? "Period or date" : kind === "appliance" ? "Appliance name" : "Name"}
-            <input
-              autoFocus
-              id="entry-name"
-              required
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (kind === "goal") {
-                  setFields((current) => {
-                    const next = { ...current };
-                    delete next["aiAction"];
-                    return next;
-                  });
-                }
+          <DialogContent
+            className={`max-h-[90vh] overflow-y-auto ${["asset", "connection", "scenario", "report"].includes(kind) ? "dark grid-theme" : consumerDialogClass}`}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {entry ? "Edit" : "Add"} {definition.label}
+              </DialogTitle>
+              <DialogDescription>
+                {kind === "appliance"
+                  ? "Photograph the appliance information sticker or rating label to extract readable details. Review and edit every suggested field before saving. Appliances are saved in this browser."
+                  : "Enter your own details. Entries stay in this session only."}
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              onSubmit={submit}
+              onInvalid={(e) => {
+                const target = e.target as HTMLInputElement | HTMLSelectElement;
+                toast.error(
+                  target.validationMessage || "Please fill in the required appliance details.",
+                );
               }}
-              className="w-full mt-2"
-            />
-          </label>
-          <div className="form-grid">
-            {definition.fields.map((field) => (
-              <Fragment key={field.key}>
-                <label htmlFor={`entry-${field.key}`}>
-                  {field.label}
-                  {field.required ? " *" : ""}
-                  {kind === "connection" && (field.key === "from" || field.key === "to") ? (
-                    <select
-                      id={`entry-${field.key}`}
-                      required
-                      value={fields[field.key] ?? ""}
-                      onChange={(e) => setFields((f) => ({ ...f, [field.key]: e.target.value }))}
-                      className="w-full mt-2"
-                    >
-                      <option value="">Select asset</option>
-                      {state.entries
-                        .filter((e) => e.kind === "asset")
-                        .map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
-                    </select>
-                  ) : field.options ? (
-                    <select
-                      id={`entry-${field.key}`}
-                      required={field.required}
-                      value={fields[field.key] ?? ""}
-                      onChange={(e) => {
-                        setFields((f) => ({ ...f, [field.key]: e.target.value }));
-                      }}
-                      className="w-full mt-2"
-                    >
-                      <option value="">Select {field.label.toLowerCase()}</option>
-                      {field.options.map((option) => (
-                        <option key={option}>{option}</option>
-                      ))}
-                    </select>
-                  ) : field.type === "textarea" ? (
-                    <textarea
-                      id={`entry-${field.key}`}
-                      rows={3}
-                      value={fields[field.key] ?? ""}
-                      onChange={(e) => updateField(field.key, e.target.value)}
-                      className="w-full mt-2 border border-border bg-card text-foreground rounded-md p-3 resize-y"
-                    />
-                  ) : (
-                    <input
-                      id={`entry-${field.key}`}
-                      type={field.type ?? "text"}
-                      required={field.required}
-                      maxLength={kind === "appliance" && field.key === "category" ? 80 : undefined}
-                      min={field.type === "number" ? (kind === "appliance" && field.key === "power" ? 0.01 : 0) : undefined}
-                      max={kind === "appliance" && field.key === "power" ? MAX_RATED_POWER_W : undefined}
-                      step={field.type === "number" ? "any" : undefined}
-                      value={fields[field.key] ?? ""}
-                      onChange={(e) => setFields((f) => {
-                        const value = kind === "appliance" && field.key === "category" ? cleanApplianceInput(e.target.value, 80) : e.target.value;
-                        return kind === "appliance" && field.key === "power"
-                          ? { ...f, power: value, ratedPowerSource: value.trim() ? "user-entry" : "user-cleared" }
-                          : {
-                              ...f,
-                              [field.key]: value,
-                              ...(kind === "appliance" &&
-                              field.key === "category" &&
-                              f["ratedPowerSource"] === "user-cleared" &&
-                              value.trim().toLowerCase() !== (f["category"] ?? "").trim().toLowerCase()
-                                ? { ratedPowerSource: "" }
-                                : {}),
-                            };
-                      })}
-                    />
-                  )}
-                </label>
-                {kind === "appliance" && entry && field.key === "usage" && (
-                  <div className="col-span-full -mt-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setUsageEditorOpen(true)}
-                    >
-                      <Clock3 size={14} />
-                      Edit Monthly Consumption
-                    </Button>
-                  </div>
-                )}
-                {kind === "appliance" && field.key === "power" && fields["ratedPowerSource"] && (
-                  <p className={`col-span-full -mt-2 text-xs ${fields["ratedPowerSource"] === "category-estimate" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
-                    {fields["ratedPowerSource"] === "category-estimate"
-                      ? `${fields["power"]} W is an approximate category estimate. Edit or clear it if you like; it is not measured.`
-                      : ratedPowerSourceLabel(fields["ratedPowerSource"])}
-                  </p>
-                )}
-                {kind === "appliance" && field.key === "room" && fields["room"] === "Other" && (
-                  <label htmlFor="entry-custom-room">
-                    Room name *
-                    <input id="entry-custom-room" required maxLength={80} value={fields["customRoom"] ?? ""}
-                      onChange={(e) => setFields((f) => ({ ...f, customRoom: cleanApplianceText(e.target.value, 80) }))} />
-                  </label>
-                )}
-              </Fragment>
-            ))}
-          </div>
-          {kind === "appliance" && (
-            <details
-              className="rounded-md border border-border p-4"
-              open={Boolean(fields["averagePowerW"]?.trim() || fields["dutyCyclePercent"]?.trim())}
+              className="space-y-5"
             >
-              <summary className="cursor-pointer text-xs font-medium">
-                Operating assumptions (optional)
-              </summary>
-              <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-                Rated power is the nameplate rating. If the appliance cycles or idles, you can
-                optionally enter an estimated average operating power or duty cycle instead of
-                treating rated power as continuous. These are estimates, not measurements.
-              </p>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="text-xs" htmlFor="entry-average-power">
-                  Average operating power (W)
-                  <input
-                    id="entry-average-power"
-                    type="number"
-                    min="0.01"
-                    max="30000"
-                    step="any"
-                    placeholder="Optional"
-                    className="mt-2 w-full"
-                    value={fields["averagePowerW"] ?? ""}
-                    onChange={(event) =>
-                      setFields((current) => ({
-                        ...current,
-                        averagePowerW: event.target.value,
-                      }))
+              {kind === "goal" && !entry && (
+                <section className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full sm:w-auto"
+                    disabled={
+                      generatingGoal ||
+                      submitting ||
+                      aiQuotaLoading ||
+                      Boolean(aiQuotaError) ||
+                      !aiGoalQuota ||
+                      (aiGoalQuota !== null && aiGoalQuota.used >= aiGoalQuota.limit)
                     }
-                  />
-                </label>
-                <label className="text-xs" htmlFor="entry-duty-cycle">
-                  Duty cycle (% of rated power)
-                  <input
-                    id="entry-duty-cycle"
-                    type="number"
-                    min="0.01"
-                    max="100"
-                    step="any"
-                    placeholder="Optional"
-                    className="mt-2 w-full"
-                    value={fields["dutyCyclePercent"] ?? ""}
-                    onChange={(event) =>
-                      setFields((current) => ({
-                        ...current,
-                        dutyCyclePercent: event.target.value,
-                      }))
-                    }
-                  />
-                </label>
-              </div>
-              <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
-                {fields["averagePowerW"]?.trim()
-                  ? "Average operating power takes precedence over duty cycle."
-                  : "Leave both blank to use rated power, with a clearly labeled typical duty-cycle estimate for cycling appliance types."}
-              </p>
-              {applianceAssumptionPreview && (
-                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                  Estimated operating power: {Math.round(applianceAssumptionPreview.averageWatts * 10) / 10} W ·{" "}
-                  {applianceAssumptionPreview.label}
-                </p>
+                    onClick={() => void makeGoalWithAi()}
+                    aria-busy={generatingGoal}
+                  >
+                    {generatingGoal ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+                    {generatingGoal ? "Making a suggestion…" : "Make with AI"}
+                  </Button>
+                  {aiQuotaLoading && (
+                    <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+                      Checking today’s AI goal limit…
+                    </p>
+                  )}
+                  {aiQuotaError && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {aiQuotaError}
+                    </p>
+                  )}
+                  {aiGoalQuota && aiGoalQuota.used < aiGoalQuota.limit && (
+                    <p className="text-xs text-muted-foreground">
+                      {aiGoalQuota.limit - aiGoalQuota.used} of {aiGoalQuota.limit} AI drafts left
+                      today.{" "}
+                      {aiGoalQuota.scope === "network"
+                        ? "The server limit is shared by requests from the same network; it is not account-based."
+                        : "The server is using a shared limit because it cannot identify the client network."}{" "}
+                      Manual goals are unlimited.
+                    </p>
+                  )}
+                  {aiGoalQuota && aiGoalQuota.used >= aiGoalQuota.limit && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                      You’ve used all {aiGoalQuota.limit} AI goal suggestions for today. This limit
+                      {aiGoalQuota.scope === "network"
+                        ? " is shared by requests from the same network"
+                        : " is shared by unidentified requests on this server"}{" "}
+                      and resets tomorrow in your local time. Manual goal creation is still
+                      available.
+                    </p>
+                  )}
+                  {generatingGoal && (
+                    <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+                      Looking at your appliance and usage details…
+                    </p>
+                  )}
+                  {goalSuggestionError && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {goalSuggestionError} You can still enter a goal manually.
+                    </p>
+                  )}
+                </section>
               )}
-            </details>
-          )}
-          {kind === "goal" &&
-            (fields["monthlyKwh"] ||
-              fields["monthlyCost"] ||
-              fields["rationale"] ||
-              fields["basis"]) && (
-              <section className="space-y-3 rounded-md border border-border p-4">
-                <div>
-                  <h3 className="text-sm font-medium">
-                    {fields["monthlyKwh"] || fields["monthlyCost"]
-                      ? "Estimated savings & rationale"
-                      : "Why this goal was suggested"}
-                  </h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {fields["monthlyKwh"] || fields["monthlyCost"]
-                      ? "Based on your saved appliance use and electricity rate. Review or edit these estimates."
-                      : "Based on your appliance details. Add usage patterns to calculate dollar savings."}
+              {kind === "appliance" && (
+                <AppliancePhotoScan
+                  onApply={applyScan}
+                  applianceLabel={stickerApplianceLabel}
+                  stickerLocation={stickerLocation}
+                />
+              )}
+              <label className="block text-xs" htmlFor="entry-name">
+                {kind === "usage"
+                  ? "Period or date"
+                  : kind === "appliance"
+                    ? "Appliance name"
+                    : "Name"}
+                <input
+                  autoFocus
+                  id="entry-name"
+                  required
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (kind === "goal") {
+                      setFields((current) => {
+                        const next = { ...current };
+                        delete next["aiAction"];
+                        return next;
+                      });
+                    }
+                  }}
+                  className="w-full mt-2"
+                />
+              </label>
+              <div className="form-grid">
+                {definition.fields.map((field) => (
+                  <Fragment key={field.key}>
+                    <label htmlFor={`entry-${field.key}`}>
+                      {field.label}
+                      {field.required ? " *" : ""}
+                      {kind === "connection" && (field.key === "from" || field.key === "to") ? (
+                        <select
+                          id={`entry-${field.key}`}
+                          required
+                          value={fields[field.key] ?? ""}
+                          onChange={(e) =>
+                            setFields((f) => ({ ...f, [field.key]: e.target.value }))
+                          }
+                          className="w-full mt-2"
+                        >
+                          <option value="">Select asset</option>
+                          {state.entries
+                            .filter((e) => e.kind === "asset")
+                            .map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.name}
+                              </option>
+                            ))}
+                        </select>
+                      ) : field.options ? (
+                        <select
+                          id={`entry-${field.key}`}
+                          required={field.required}
+                          value={fields[field.key] ?? ""}
+                          onChange={(e) => {
+                            setFields((f) => ({ ...f, [field.key]: e.target.value }));
+                          }}
+                          className="w-full mt-2"
+                        >
+                          <option value="">Select {field.label.toLowerCase()}</option>
+                          {field.options.map((option) => (
+                            <option key={option}>{option}</option>
+                          ))}
+                        </select>
+                      ) : field.type === "textarea" ? (
+                        <textarea
+                          id={`entry-${field.key}`}
+                          rows={3}
+                          value={fields[field.key] ?? ""}
+                          onChange={(e) => updateField(field.key, e.target.value)}
+                          className="w-full mt-2 border border-border bg-card text-foreground rounded-md p-3 resize-y"
+                        />
+                      ) : (
+                        <input
+                          id={`entry-${field.key}`}
+                          type={field.type ?? "text"}
+                          required={field.required}
+                          maxLength={
+                            kind === "appliance" && field.key === "category" ? 80 : undefined
+                          }
+                          min={
+                            field.type === "number"
+                              ? kind === "appliance" && field.key === "power"
+                                ? 0.01
+                                : 0
+                              : undefined
+                          }
+                          max={
+                            kind === "appliance" && field.key === "power"
+                              ? MAX_RATED_POWER_W
+                              : undefined
+                          }
+                          step={field.type === "number" ? "any" : undefined}
+                          value={fields[field.key] ?? ""}
+                          onChange={(e) =>
+                            setFields((f) => {
+                              const value =
+                                kind === "appliance" && field.key === "category"
+                                  ? cleanApplianceInput(e.target.value, 80)
+                                  : e.target.value;
+                              return kind === "appliance" && field.key === "power"
+                                ? {
+                                    ...f,
+                                    power: value,
+                                    ratedPowerSource: value.trim() ? "user-entry" : "user-cleared",
+                                  }
+                                : {
+                                    ...f,
+                                    [field.key]: value,
+                                    ...(kind === "appliance" &&
+                                    field.key === "category" &&
+                                    f["ratedPowerSource"] === "user-cleared" &&
+                                    value.trim().toLowerCase() !==
+                                      (f["category"] ?? "").trim().toLowerCase()
+                                      ? { ratedPowerSource: "" }
+                                      : {}),
+                                  };
+                            })
+                          }
+                        />
+                      )}
+                    </label>
+                    {kind === "appliance" && entry && field.key === "usage" && (
+                      <div className="col-span-full -mt-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setUsageEditorOpen(true)}
+                        >
+                          <Clock3 size={14} />
+                          Edit Monthly Consumption
+                        </Button>
+                      </div>
+                    )}
+                    {kind === "appliance" &&
+                      field.key === "power" &&
+                      fields["ratedPowerSource"] && (
+                        <p
+                          className={`col-span-full -mt-2 text-xs ${fields["ratedPowerSource"] === "category-estimate" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}
+                        >
+                          {fields["ratedPowerSource"] === "category-estimate"
+                            ? `${fields["power"]} W is an approximate category estimate. Edit or clear it if you like; it is not measured.`
+                            : ratedPowerSourceLabel(fields["ratedPowerSource"])}
+                        </p>
+                      )}
+                    {kind === "appliance" && field.key === "room" && fields["room"] === "Other" && (
+                      <label htmlFor="entry-custom-room">
+                        Room name *
+                        <input
+                          id="entry-custom-room"
+                          required
+                          maxLength={80}
+                          value={fields["customRoom"] ?? ""}
+                          onChange={(e) =>
+                            setFields((f) => ({
+                              ...f,
+                              customRoom: cleanApplianceText(e.target.value, 80),
+                            }))
+                          }
+                        />
+                      </label>
+                    )}
+                  </Fragment>
+                ))}
+              </div>
+              {kind === "appliance" && (
+                <details
+                  className="rounded-md border border-border p-4"
+                  open={Boolean(
+                    fields["averagePowerW"]?.trim() || fields["dutyCyclePercent"]?.trim(),
+                  )}
+                >
+                  <summary className="cursor-pointer text-xs font-medium">
+                    Operating assumptions (optional)
+                  </summary>
+                  <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+                    Rated power is the nameplate rating. If the appliance cycles or idles, you can
+                    optionally enter an estimated average operating power or duty cycle instead of
+                    treating rated power as continuous. These are estimates, not measurements.
                   </p>
-                </div>
-                {fields["rationale"] && (
-                  <p className="text-xs leading-5 text-foreground/90">{fields["rationale"]}</p>
-                )}
-                {(fields["monthlyKwh"] || fields["monthlyCost"]) && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="text-xs" htmlFor="goal-estimated-kwh">
-                      Estimated energy savings (kWh/month)
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="text-xs" htmlFor="entry-average-power">
+                      Average operating power (W)
                       <input
-                        id="goal-estimated-kwh"
+                        id="entry-average-power"
                         type="number"
-                        min="0"
+                        min="0.01"
+                        max="30000"
                         step="any"
+                        placeholder="Optional"
                         className="mt-2 w-full"
-                        value={fields["monthlyKwh"] ?? ""}
+                        value={fields["averagePowerW"] ?? ""}
                         onChange={(event) =>
-                          setFields((current) => ({ ...current, monthlyKwh: event.target.value }))
+                          setFields((current) => ({
+                            ...current,
+                            averagePowerW: event.target.value,
+                          }))
                         }
                       />
                     </label>
-                    <label className="text-xs" htmlFor="goal-estimated-cost">
-                      Estimated cost savings ($/month)
+                    <label className="text-xs" htmlFor="entry-duty-cycle">
+                      Duty cycle (% of rated power)
                       <input
-                        id="goal-estimated-cost"
+                        id="entry-duty-cycle"
                         type="number"
-                        min="0"
+                        min="0.01"
+                        max="100"
                         step="any"
+                        placeholder="Optional"
                         className="mt-2 w-full"
-                        value={fields["monthlyCost"] ?? ""}
-                        onChange={(event) => {
-                          const nextVal = event.target.value;
-                          const parsed = Number(nextVal);
+                        value={fields["dutyCyclePercent"] ?? ""}
+                        onChange={(event) =>
                           setFields((current) => ({
                             ...current,
-                            monthlyCost: nextVal,
-                            annualCost:
-                              nextVal.trim() && Number.isFinite(parsed) && parsed >= 0
-                                ? String(Number((parsed * 12).toPrecision(10)))
-                                : "",
-                          }));
-                        }}
+                            dutyCyclePercent: event.target.value,
+                          }))
+                        }
                       />
                     </label>
                   </div>
+                  <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
+                    {fields["averagePowerW"]?.trim()
+                      ? "Average operating power takes precedence over duty cycle."
+                      : "Leave both blank to use rated power, with a clearly labeled typical duty-cycle estimate for cycling appliance types."}
+                  </p>
+                  {applianceAssumptionPreview && (
+                    <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                      Estimated operating power:{" "}
+                      {Math.round(applianceAssumptionPreview.averageWatts * 10) / 10} W ·{" "}
+                      {applianceAssumptionPreview.label}
+                    </p>
+                  )}
+                </details>
+              )}
+              {kind === "goal" &&
+                (fields["monthlyKwh"] ||
+                  fields["monthlyCost"] ||
+                  fields["rationale"] ||
+                  fields["basis"]) && (
+                  <section className="space-y-3 rounded-md border border-border p-4">
+                    <div>
+                      <h3 className="text-sm font-medium">
+                        {fields["monthlyKwh"] || fields["monthlyCost"]
+                          ? "Estimated savings & rationale"
+                          : "Why this goal was suggested"}
+                      </h3>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {fields["monthlyKwh"] || fields["monthlyCost"]
+                          ? "Based on your saved appliance use and electricity rate. Review or edit these estimates."
+                          : "Based on your appliance details. Add usage patterns to calculate dollar savings."}
+                      </p>
+                    </div>
+                    {fields["rationale"] && (
+                      <p className="text-xs leading-5 text-foreground/90">{fields["rationale"]}</p>
+                    )}
+                    {(fields["monthlyKwh"] || fields["monthlyCost"]) && (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label className="text-xs" htmlFor="goal-estimated-kwh">
+                          Estimated energy savings (kWh/month)
+                          <input
+                            id="goal-estimated-kwh"
+                            type="number"
+                            min="0"
+                            step="any"
+                            className="mt-2 w-full"
+                            value={fields["monthlyKwh"] ?? ""}
+                            onChange={(event) =>
+                              setFields((current) => ({
+                                ...current,
+                                monthlyKwh: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className="text-xs" htmlFor="goal-estimated-cost">
+                          Estimated cost savings ($/month)
+                          <input
+                            id="goal-estimated-cost"
+                            type="number"
+                            min="0"
+                            step="any"
+                            className="mt-2 w-full"
+                            value={fields["monthlyCost"] ?? ""}
+                            onChange={(event) => {
+                              const nextVal = event.target.value;
+                              const parsed = Number(nextVal);
+                              setFields((current) => ({
+                                ...current,
+                                monthlyCost: nextVal,
+                                annualCost:
+                                  nextVal.trim() && Number.isFinite(parsed) && parsed >= 0
+                                    ? String(Number((parsed * 12).toPrecision(10)))
+                                    : "",
+                              }));
+                            }}
+                          />
+                        </label>
+                      </div>
+                    )}
+                    {fields["basis"] && (
+                      <p className="text-[11px] leading-5 text-muted-foreground">
+                        {fields["basis"]}
+                      </p>
+                    )}
+                  </section>
                 )}
-                {fields["basis"] && (
-                  <p className="text-[11px] leading-5 text-muted-foreground">{fields["basis"]}</p>
-                )}
-              </section>
-            )}
-          {kind === "appliance" && (
-            <p className="-mt-3 text-[11px] leading-5 text-muted-foreground">
-              Preset wattages are typical starting points, not measurements. After saving, GridWise
-              asks how often you use the appliance and estimates monthly kWh from its operating
-              assumptions, using rated power only as a fallback when no cycling estimate exists.
-            </p>
-          )}
-          <div className="flex justify-end gap-3 pt-3 border-t border-border">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting || applianceSaving}>
-              {entry ? <Check /> : <Plus />}
-              {submitting ? "Saving…" : entry ? "Save changes" : `Add ${definition.label}`}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-    )}
-    {usageEditorOpen && usageSourceEntry && (
-      <ApplianceUsageCheckin
-        appliance={usageSourceEntry}
-        onClose={() => setUsageEditorOpen(false)}
-        onSaved={(saved) => {
-          setUsageSourceEntry(saved);
-          setFields((current) => {
-            const next = { ...current };
-            for (const key of USAGE_FIELD_KEYS) {
-              const value = saved.fields[key];
-              if (value === undefined) delete next[key];
-              else next[key] = value;
-            }
-            return next;
-          });
-        }}
-      />
-    )}
+              {kind === "appliance" && (
+                <p className="-mt-3 text-[11px] leading-5 text-muted-foreground">
+                  Preset wattages are typical starting points, not measurements. After saving,
+                  GridWise asks how often you use the appliance and estimates monthly kWh from its
+                  operating assumptions, using rated power only as a fallback when no cycling
+                  estimate exists.
+                </p>
+              )}
+              <div className="flex justify-end gap-3 pt-3 border-t border-border">
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submitting || applianceSaving}>
+                  {entry ? <Check /> : <Plus />}
+                  {submitting ? "Saving…" : entry ? "Save changes" : `Add ${definition.label}`}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+      {usageEditorOpen && usageSourceEntry && (
+        <ApplianceUsageCheckin
+          appliance={usageSourceEntry}
+          onClose={() => setUsageEditorOpen(false)}
+          onSaved={(saved) => {
+            setUsageSourceEntry(saved);
+            setFields((current) => {
+              const next = { ...current };
+              for (const key of USAGE_FIELD_KEYS) {
+                const value = saved.fields[key];
+                if (value === undefined) delete next[key];
+                else next[key] = value;
+              }
+              return next;
+            });
+          }}
+        />
+      )}
     </>
   );
 }

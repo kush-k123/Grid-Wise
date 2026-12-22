@@ -126,8 +126,7 @@ const applianceBreakdownPalette = [
 function applianceBreakdownColors(applianceIds: string[]): Map<string, string> {
   const colors = new Map<string, string>();
   [...new Set(applianceIds)].sort().forEach((id, index) => {
-    const color =
-      applianceBreakdownPalette[index] ?? `hsl(${(index * 137.508) % 360} 68% 52%)`;
+    const color = applianceBreakdownPalette[index] ?? `hsl(${(index * 137.508) % 360} 68% 52%)`;
     colors.set(id, color);
   });
   return colors;
@@ -345,7 +344,9 @@ export function ConsumerOverview() {
                       <span className="flex min-w-0 items-center gap-2">
                         <i
                           className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ background: groupColors.get(group.name) ?? applianceBreakdownPalette[0] }}
+                          style={{
+                            background: groupColors.get(group.name) ?? applianceBreakdownPalette[0],
+                          }}
                         />
                         <span className="truncate">{group.applianceNames.join(", ")}</span>
                       </span>
@@ -428,7 +429,9 @@ export function ConsumerOverview() {
       )}
       {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
       <Dialog open={chartOpen} onOpenChange={setChartOpen}>
-        <DialogContent className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}`}>
+        <DialogContent
+          className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}`}
+        >
           <DialogHeader>
             <DialogTitle>Energy by appliance</DialogTitle>
             <DialogDescription>
@@ -459,7 +462,11 @@ export function ConsumerOverview() {
                       {groups.map((group) => (
                         <Cell
                           key={group.name}
-                          fill={group.name === currentType ? groupColors.get(group.name) ?? applianceBreakdownPalette[0] : "#9CA3AF"}
+                          fill={
+                            group.name === currentType
+                              ? (groupColors.get(group.name) ?? applianceBreakdownPalette[0])
+                              : "#9CA3AF"
+                          }
                           className="cursor-pointer"
                         />
                       ))}
@@ -494,7 +501,11 @@ export function ConsumerOverview() {
                         </span>
                         <i
                           className="h-3 w-3 shrink-0 rounded-full"
-                          style={{ background: active ? groupColors.get(group.name) ?? applianceBreakdownPalette[0] : "#9CA3AF" }}
+                          style={{
+                            background: active
+                              ? (groupColors.get(group.name) ?? applianceBreakdownPalette[0])
+                              : "#9CA3AF",
+                          }}
                         />
                       </button>
                     );
@@ -812,7 +823,10 @@ export function BreakdownPage() {
                           {rows.map((row) => (
                             <Cell
                               key={row.appliance.id}
-                              fill={applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0]}
+                              fill={
+                                applianceColors.get(row.appliance.id) ??
+                                applianceBreakdownPalette[0]
+                              }
                             />
                           ))}
                         </Pie>
@@ -835,7 +849,8 @@ export function BreakdownPage() {
                   <div className="space-y-4">
                     {rows.map((row) => {
                       const share = sharePercent(row.energy.kwh, total);
-                      const color = applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0];
+                      const color =
+                        applianceColors.get(row.appliance.id) ?? applianceBreakdownPalette[0];
                       return (
                         <div key={row.appliance.id}>
                           <div className="flex items-center justify-between gap-3 text-xs">
