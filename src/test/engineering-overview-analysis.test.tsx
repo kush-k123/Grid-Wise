@@ -70,22 +70,18 @@ function renderOverview() {
   );
 }
 
-describe("EngineeringOverviewAnalysis disclosures", () => {
-  it("uses the shared empty-state heading and exposes the calculated details and scenario impact", async () => {
+describe("Engineering overview extras", () => {
+  it("keeps reports and network records without calculated network analysis", async () => {
     renderOverview();
-    expect(await screen.findByText("Network analysis")).toBeInTheDocument();
+    expect(await screen.findByText("Keep your own engineering notes.")).toBeInTheDocument();
     expect(screen.queryByText("Sample network analysis")).toBeNull();
-    expect(screen.getByText("Calculated power flow")).toBeInTheDocument();
-    expect(screen.getByText("Scenario impact")).toBeInTheDocument();
-    expect(screen.getByText("Line loading")).toBeInTheDocument();
-    expect(screen.getByText("Installed generation")).toBeInTheDocument();
-    expect(screen.getByText("Calculated scenario impact")).toBeInTheDocument();
-    expect(screen.getByText(/Instantaneous power snapshot/)).toBeInTheDocument();
-    expect(screen.getByText("Keep your own engineering notes.")).toBeInTheDocument();
     expect(screen.getByText(/15 assets · 15 connections/)).toBeInTheDocument();
+    expect(screen.queryByText("Network analysis")).toBeNull();
+    expect(screen.queryByText("Calculated power flow")).toBeNull();
+    expect(screen.queryByText("Scenario impact")).toBeNull();
   });
 
-  it("shows the read-only mapped power infrastructure when a city is loaded", async () => {
+  it("does not duplicate mapped power infrastructure beneath the map", async () => {
     render(
       <WorkspaceProvider>
         <CityProvider>
@@ -94,15 +90,16 @@ describe("EngineeringOverviewAnalysis disclosures", () => {
         </CityProvider>
       </WorkspaceProvider>,
     );
-    expect(await screen.findByText("Mapped power infrastructure")).toBeInTheDocument();
-    expect(screen.getByText("Mapped substation")).toBeInTheDocument();
-    expect(screen.getByText(/substation · 12 V \(mapped\)/)).toBeInTheDocument();
+    expect(await screen.findByText("Alpha · local context")).toBeInTheDocument();
+    expect(screen.queryByText("Mapped power infrastructure")).toBeNull();
+    expect(screen.queryByText("Mapped substation")).toBeNull();
+    expect(screen.queryByText("Network analysis")).toBeNull();
   });
 
-  it("keeps the same heading when no assets are loaded", async () => {
+  it("keeps the workspace records available when no assets are loaded", async () => {
     window.localStorage.setItem(ENGINEER_STORAGE_KEY, JSON.stringify([]));
     renderOverview();
-    expect(await screen.findByText("Network analysis")).toBeInTheDocument();
+    expect(await screen.findByText("Keep your own engineering notes.")).toBeInTheDocument();
     expect(screen.queryByText("Sample network analysis")).toBeNull();
   });
 });

@@ -18,6 +18,58 @@ async function getJson(url: string, timeout = 20000): Promise<unknown> {
   if (!r.ok) throw new Error(`Public data source returned ${r.status}`);
   return r.json();
 }
+const MAX_OSM_RESPONSE_BYTES = 24 * 1024 * 1024;
+const MAX_DISPLAY_FEATURES = 3000;
+const MAX_POINTS_PER_FEATURE = 100;
+function counts(features: { kind: string }[]) {
+  return features.reduce<Record<string, number>>((out, feature) => {
+    out[feature.kind] = (out[feature.kind] ?? 0) + 1;
+    return out;
+  }, {});
+}
+function simplifyForDisplay(features: CityDataset["features"]) {
+  const pointCount = (items: CityDataset["features"]) =>
+    items.reduce((n, f) => n + f.points.length, 0);
+  const byKind = ["power", "water", "park", "building", "road"].map((kind) =>
+    features.filter((f) => f.kind === kind),
+  );
+  const kept: CityDataset["features"] = [];
+  // Round-robin categories so a dense building layer cannot crowd out streets or power assets.
+  for (let i = 0; kept.length < MAX_DISPLAY_FEATURES; i++) {
+    let added = false;
+    for (const group of byKind) {
+      const feature = group[i];
+      if (feature && kept.length < MAX_DISPLAY_FEATURES) {
+        kept.push(feature);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  const simplified = kept.map((feature) => {
+    if (feature.points.length <= MAX_POINTS_PER_FEATURE) return feature;
+    const last = feature.points.length - 1;
+    const points = Array.from(
+      { length: MAX_POINTS_PER_FEATURE },
+      (_, i) => feature.points[Math.round((i * last) / (MAX_POINTS_PER_FEATURE - 1))]!,
+    );
+    if (
+      (feature.kind === "building" || feature.kind === "water" || feature.kind === "park") &&
+      points.length
+    ) {
+      points[points.length - 1] = points[0]!;
+    }
+    return { ...feature, points };
+  });
+  return {
+    features: simplified,
+    simplified:
+      simplified.length < features.length ||
+      simplified.some((f, i) => f.points.length !== features[i]?.points.length),
+    pointsBefore: pointCount(features),
+    pointsAfter: pointCount(simplified),
+  };
+}
 export const searchCities = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) =>
     z.object({ query: z.string().trim().min(2).max(100) }).parse(input),
@@ -84,12 +136,41 @@ export const loadCity = createServerFn({ method: "GET" })
     const mapUrl = `https://api.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`;
     const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${data.latitude}&longitude=${data.longitude}&current=temperature_2m,precipitation,wind_speed_10m&daily=temperature_2m_max,wind_speed_10m_max,precipitation_sum&forecast_days=3&timezone=auto`;
     const [mapped, forecast] = await Promise.allSettled([
-      getJson(mapUrl, 35000),
+      (async () => {
+        const started = Date.now();
+        const response = await fetch(mapUrl, {
+          headers: { "User-Agent": identification, Accept: "application/json" },
+          signal: AbortSignal.timeout(35000),
+        });
+        const status = response.status;
+        if (!response.ok) throw new Error(`OpenStreetMap returned HTTP ${status}`);
+        const declaredBytes = Number(response.headers.get("content-length") ?? 0);
+        if (declaredBytes > MAX_OSM_RESPONSE_BYTES)
+          throw new Error(
+            `OpenStreetMap response is too large (${(declaredBytes / 1048576).toFixed(1)} MB). Choose a smaller area.`,
+          );
+        const text = await response.text();
+        const responseBytes = new TextEncoder().encode(text).byteLength;
+        if (responseBytes > MAX_OSM_RESPONSE_BYTES)
+          throw new Error(
+            `OpenStreetMap response is too large (${(responseBytes / 1048576).toFixed(1)} MB). Choose a smaller area.`,
+          );
+        return {
+          value: JSON.parse(text) as {
+            elements?: OsmElement[];
+            osm3s?: { timestamp_osm_base?: string };
+          },
+          status,
+          responseBytes,
+          responseMs: Date.now() - started,
+        };
+      })(),
       getJson(weatherUrl, 15000),
     ]);
     let features: CityDataset["features"] = [];
     let osmTimestamp = "";
     let weather: CityWeather | null = null;
+    let mapLoad: CityDataset["mapLoad"];
     const sources: CityDataset["sources"] = [
       {
         name: "GeoNames / Open-Meteo",
@@ -99,28 +180,47 @@ export const loadCity = createServerFn({ method: "GET" })
       },
     ];
     if (mapped.status === "fulfilled") {
-      const x = mapped.value as {
-        elements?: OsmElement[];
-        osm3s?: { timestamp_osm_base?: string };
-      };
-      features = clipFeatures(
-        parseOsm(x.elements ?? []),
+      const { value: x, status, responseBytes, responseMs } = mapped.value;
+      const elements = x.elements ?? [];
+      const parsedFeatures = parseOsm(elements);
+      const clipped = clipFeatures(
+        parsedFeatures,
         { lat: data.latitude, lon: data.longitude },
         data.radius,
       );
+      const displayed = simplifyForDisplay(clipped);
+      features = displayed.features;
+      mapLoad = {
+        bbox,
+        status,
+        responseBytes,
+        responseMs,
+        elementsByType: elements.reduce<Record<string, number>>((out, e) => {
+          out[e.type] = (out[e.type] ?? 0) + 1;
+          return out;
+        }, {}),
+        featuresBeforeClip: counts(parsedFeatures),
+        featuresAfterClip: counts(clipped),
+        simplified: displayed.simplified,
+        pointsBeforeSimplify: displayed.pointsBefore,
+        pointsAfterSimplify: displayed.pointsAfter,
+      };
       osmTimestamp = x.osm3s?.timestamp_osm_base ?? "";
       sources.push({
         name: "OpenStreetMap",
         url: mapUrl,
         status: "loaded",
-        detail: "Mapped building footprints, roads and publicly tagged power assets",
+        detail: `${(responseBytes / 1048576).toFixed(1)} MB · ${elements.length.toLocaleString()} OSM elements · ${features.length.toLocaleString()} displayed features in ${responseMs} ms${displayed.simplified ? " · simplified for display" : ""}`,
       });
     } else
       sources.push({
         name: "OpenStreetMap",
         url: mapUrl,
         status: "unavailable",
-        detail: "Map request unavailable. Retry or choose a smaller area.",
+        detail:
+          mapped.reason instanceof Error
+            ? mapped.reason.message
+            : "Map request unavailable. Retry or choose a smaller area.",
       });
     if (forecast.status === "fulfilled") {
       const x = forecast.value as {
@@ -179,5 +279,6 @@ export const loadCity = createServerFn({ method: "GET" })
       sources,
       loadedAt: new Date().toISOString(),
       osmTimestamp,
+      ...(mapLoad ? { mapLoad } : {}),
     };
   });

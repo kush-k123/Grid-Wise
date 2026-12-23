@@ -32,6 +32,7 @@ export type IllustrativeFlow = {
   source: [number, number];
   sourceFeature: CityFeature | undefined;
   homes: CityFeature[];
+  mappedBuildings: number;
   paths: { id: string; points: [number, number][] }[];
 };
 export function illustrativeFlow(
@@ -68,8 +69,19 @@ export function illustrativeFlow(
     ? centerOf(sourceFeature)
     : [data.radius * entry[0], data.radius * entry[1]];
   const MAX_DESTINATIONS = 160;
+  const uniqueByOsmId = (list: CityFeature[]) => {
+    const unique = new Map<string, CityFeature>();
+    for (const feature of list) {
+      const stableId = feature.id.replace(/#\d+$/, "");
+      const existing = unique.get(stableId);
+      if (existing) {
+        existing.points = [...existing.points, ...feature.points];
+      } else unique.set(stableId, { ...feature, id: stableId });
+    }
+    return [...unique.values()];
+  };
   const nearestToSource = (list: CityFeature[]) =>
-    list
+    uniqueByOsmId(list)
       .map((feature) => {
         const c = centerOf(feature);
         return { feature, distance: Math.hypot(c[0] - source[0], c[1] - source[1]) };
@@ -77,23 +89,19 @@ export function illustrativeFlow(
       .sort((a, b) => a.distance - b.distance)
       .slice(0, MAX_DESTINATIONS)
       .map((item) => item.feature);
-  const homes = nearestToSource(data.features.filter(isHome));
+  const allBuildings = uniqueByOsmId(data.features.filter((feature) => feature.kind === "building"));
+  const homes = nearestToSource(allBuildings.filter(isHome));
   // Missing residential tags must not erase the illustration. Unknown-use
   // footprints remain buildings, never claimed to be verified homes.
-  const destinations = homes.length
-    ? homes
-    : nearestToSource(
-        data.features.filter(
-          (feature) =>
-            feature.kind === "building" &&
-            ["yes", ""].includes(feature.tags["building"] || "") &&
-            feature.points.length > 0,
-        ),
-      );
+  const selectedHomes = homes.slice(0, MAX_DESTINATIONS);
+  const homeIds = new Set(selectedHomes.map((feature) => feature.id));
+  const otherBuildings = nearestToSource(allBuildings.filter((feature) => !homeIds.has(feature.id)));
+  const destinations = [...selectedHomes, ...otherBuildings.slice(0, MAX_DESTINATIONS - selectedHomes.length)];
   return {
     source,
     sourceFeature,
     homes,
+    mappedBuildings: allBuildings.length,
     paths: destinations.map((f) => {
       const end = centerOf(f);
       const bend: [number, number] =

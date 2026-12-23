@@ -56,12 +56,12 @@ describe("Flower Mound provider and illustrative flow coverage", () => {
     expect(flow.homes).toEqual([]);
     expect(flow.sourceFeature).toBeUndefined();
   });
-  it("does not classify known commercial buildings as fallback homes", () => {
-    expect(
-      illustrativeFlow(
-        { ...data, features: [{ ...building, tags: { building: "commercial" } }] },
-        "illustrative",
-      ).paths,
-    ).toEqual([]);
+  it("keeps known commercial buildings as illustrative destinations without calling them homes", () => {
+    const flow = illustrativeFlow(
+      { ...data, features: [{ ...building, tags: { building: "commercial" } }] },
+      "illustrative",
+    );
+    expect(flow.paths).toHaveLength(1);
+    expect(flow.homes).toEqual([]);
   });
 });

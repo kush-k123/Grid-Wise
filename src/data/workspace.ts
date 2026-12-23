@@ -209,6 +209,8 @@ export const entryDefinitions: Record<EntryKind, EntryDefinition> = {
         label: "Scenario type",
         options: [
           "Heat wave",
+          "Cool wave",
+          "Wind exposure",
           "Demand surge",
           "Generator outage",
           "Transformer overload",

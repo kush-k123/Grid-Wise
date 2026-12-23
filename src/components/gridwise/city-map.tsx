@@ -43,6 +43,13 @@ import {
   providerSources,
 } from "@/data/power-network";
 const CityMapScene = lazy(() => import("./city-map-scene"));
+function formatFeatureCounts(counts: Record<string, number>) {
+  return (
+    Object.entries(counts)
+      .map(([kind, count]) => `${kind} ${count.toLocaleString()}`)
+      .join(" · ") || "none"
+  );
+}
 const BaseLayers = memo(function BaseLayers({
   features,
   paths,
@@ -251,8 +258,8 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
     <div className="engineering-map-dashboard">
       <div className="grid-map-stats" aria-label="Selection statistics">
         {[
-          ["Buildings mapped", buildings.length],
-          ["Connected destinations", stats.destinations],
+          ["Mapped buildings", flow.mappedBuildings],
+          ["Illustrated destinations", stats.destinations],
           ["Mapped power assets", powers.length],
           ["Illustrative paths hidden by scenario", display.disabled],
         ].map(([label, value]) => (
@@ -302,6 +309,15 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
             {((dataset.radius * 2) / 1000).toFixed(1)} km neighborhood · Public mapping ·
             Illustrative geography, not calculated power flow
           </p>
+          {dataset.mapLoad?.simplified && (
+            <p className="grid-map-simplification-note" role="status">
+              Display simplified for performance: {dataset.features.length.toLocaleString()} of{" "}
+              {Object.values(dataset.mapLoad.featuresAfterClip)
+                .reduce((sum, count) => sum + count, 0)
+                .toLocaleString()}{" "}
+              clipped features shown; dense outlines are reduced.
+            </p>
+          )}
         </div>
         <div className="grid-view-tools">
           <div className="grid-segment" role="group" aria-label="Map view">
@@ -355,7 +371,19 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
               </span>
             </div>
           </div>
-          {view === "3D" ? (
+          {dataset.features.length === 0 ? (
+            <div className="grid-map-empty-state" role="status">
+              <h3>Map data is unavailable</h3>
+              <p>
+                {dataset.sources.find((source) => source.name === "OpenStreetMap")?.detail ||
+                  "No mapped geometry was returned for this area."}
+              </p>
+              <p>
+                Try loading a smaller area or another location. Weather context may still be
+                available.
+              </p>
+            </div>
+          ) : view === "3D" ? (
             <ClientOnly fallback={<p className="p-10">Preparing map…</p>}>
               <Suspense fallback={<p className="p-10">Preparing map…</p>}>
                 <CityMapScene
@@ -713,7 +741,8 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
               <div className="grid-panel-section">
                 <h3 className="grid-section-title">Drawn connections</h3>
                 {[
-                  ["Destinations", String(stats.destinations)],
+                  ["Mapped buildings", String(flow.mappedBuildings)],
+                  ["Illustrated destinations", String(stats.destinations)],
                   ["Total path length", `${(stats.totalMeters / 1000).toFixed(2)} km`],
                   ["Average path", `${Math.round(stats.averageMeters)} m`],
                 ].map(([label, value]) => (
@@ -816,6 +845,26 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                       {source.status}
                     </span>
                     <p className="grid-note">{source.detail}</p>
+                    {source.name === "OpenStreetMap" && dataset.mapLoad && (
+                      <>
+                        <p className="grid-note">
+                          Bounds: {dataset.mapLoad.bbox} · HTTP {dataset.mapLoad.status} ·{" "}
+                          {Object.entries(dataset.mapLoad.elementsByType)
+                            .map(([type, count]) => `${type} ${count.toLocaleString()}`)
+                            .join(" · ")}
+                        </p>
+                        <p className="grid-note">
+                          Parsed features by type:{" "}
+                          {formatFeatureCounts(dataset.mapLoad.featuresBeforeClip)}
+                          <br />
+                          After clipping: {formatFeatureCounts(dataset.mapLoad.featuresAfterClip)}
+                          <br />
+                          Geometry points: {dataset.mapLoad.pointsBeforeSimplify.toLocaleString()} →{" "}
+                          {dataset.mapLoad.pointsAfterSimplify.toLocaleString()} · request/read{" "}
+                          {dataset.mapLoad.responseMs} ms
+                        </p>
+                      </>
+                    )}
                   </div>
                 ))}
                 <p className="grid-note">Loaded {new Date(dataset.loadedAt).toLocaleString()}</p>

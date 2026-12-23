@@ -7,7 +7,6 @@ import {
   Home,
   LayoutDashboard,
   Menu,
-  MapPin,
   Moon,
   Settings,
   Sun,
@@ -24,7 +23,7 @@ import { useAuth } from "./auth-store";
 import { AccountPanel } from "./account-panel";
 import { useConsumerTheme } from "./consumer-theme";
 import { Button } from "@/components/ui/button";
-import { useAppMode, useStandaloneMobileMode } from "./app-mode";
+import { useAppMode, useStandaloneMobileMode, useLandscape } from "./app-mode";
 import {
   Dialog,
   DialogContent,
@@ -80,7 +79,6 @@ const consumerNav = [
   { name: "Insights", path: "/consumer/savings", icon: BarChart3 },
   { name: "Goals", path: "/consumer/goals", icon: Target },
 ] as const;
-const engineerNav = [{ name: "Geographic map", path: "/engineer", icon: MapPin }] as const;
 export function AppShell({
   mode,
   children,
@@ -97,6 +95,7 @@ export function AppShell({
   const engineer = mode === "engineer";
   const appMode = useAppMode();
   const mobileStandalone = useStandaloneMobileMode();
+  const landscape = useLandscape();
   const { dataset } = useCity();
   const { profile } = useAuth();
   const consumerTheme = useConsumerTheme();
@@ -105,54 +104,61 @@ export function AppShell({
     <div
       className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName} ${!engineer && mobileStandalone ? "mobile-consumer-shell" : ""} ${!engineer && !mobileStandalone ? "consumer-desktop-shell" : ""}`}
     >
-      <aside className="app-sidebar">
-        <Brand />
-        <div>
-          <p className="mode-label">
-            {engineer
-              ? "Grid workspace"
-              : mobileStandalone
-                ? "Your home, connected"
-                : "Home workspace"}
-          </p>
-          <nav className="side-links">
-            {(engineer ? engineerNav : consumerNav).map((item) => (
-              <Link
-                to={item.path}
-                key={item.name}
-                activeOptions={{ exact: true }}
-                title={item.name}
+      {!engineer && (
+        <aside className="app-sidebar">
+          <Brand />
+          <div>
+            <p className="mode-label">
+              {engineer
+                ? "Grid workspace"
+                : mobileStandalone
+                  ? "Your home, connected"
+                  : "Home workspace"}
+            </p>
+            <nav className="side-links">
+              {consumerNav.map((item) => (
+                <Link
+                  to={item.path}
+                  key={item.name}
+                  activeOptions={{ exact: true }}
+                  activeProps={{ className: "active" }}
+                  title={item.name}
+                >
+                  <item.icon size={17} />
+                  <span>{item.name}</span>
+                </Link>
+              ))}
+            </nav>
+          </div>
+          <div className="sidebar-bottom">
+            {!engineer && (!mobileStandalone || landscape) && (
+              <button
+                type="button"
+                className="desktop-settings"
+                onClick={() => setDialog("profile")}
               >
-                <item.icon size={17} />
-                <span>{item.name}</span>
+                <Settings size={17} />
+                <span>Settings</span>
+              </button>
+            )}
+            {!appMode && (
+              <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
+                <Wrench size={16} />
+                <span>
+                  {engineer ? "Consumer energy" : "Engineering mode"}{" "}
+                  <ArrowRight size={12} className="inline ml-1" />
+                </span>
               </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="sidebar-bottom">
-          {!engineer && !mobileStandalone && (
-            <button type="button" className="desktop-settings" onClick={() => setDialog("profile")}>
-              <Settings size={17} />
-              <span>Settings</span>
-            </button>
-          )}
-          {!appMode && (
-            <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
-              <Wrench size={16} />
-              <span>
-                {engineer ? "Consumer energy" : "Engineering mode"}{" "}
-                <ArrowRight size={12} className="inline ml-1" />
-              </span>
-            </Link>
-          )}
-          {!appMode && (
-            <Link to="/" title="Back to home">
-              <Home size={16} />
-              <span>Back to home</span>
-            </Link>
-          )}
-        </div>
-      </aside>
+            )}
+            {!appMode && (
+              <Link to="/" title="Back to home">
+                <Home size={16} />
+                <span>Back to home</span>
+              </Link>
+            )}
+          </div>
+        </aside>
+      )}
       <div className="app-main">
         {!engineer && !mobileStandalone && (
           <header className="consumer-website-header">
@@ -211,7 +217,7 @@ export function AppShell({
             </nav>
           </header>
         )}
-        {!engineer && mobileStandalone && (
+        {!engineer && mobileStandalone && !landscape && (
           <header className="mobile-consumer-header">
             <span aria-hidden="true" />
             <span className="mobile-header-title" />
@@ -226,57 +232,91 @@ export function AppShell({
           </header>
         )}
         <header className="app-topbar">
-          <div className="topbar-breadcrumb">
-            {engineer ? "Engineering" : "Consumer Energy"} <span className="mx-3">/</span>{" "}
-            <strong>{title}</strong>
-          </div>
-          <div className="topbar-actions">
-            <div className="household-name">
-              {engineer
-                ? (dataset?.city.name ?? "Your grid")
-                : profile?.displayName || "Your household"}
-              {engineer && (
-                <small className="block text-muted-foreground text-[9px] mt-1">
-                  Session workspace
-                </small>
-              )}
-            </div>
-            {!engineer && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="consumer-theme-toggle"
-                aria-label={consumerTheme.isDark ? "Switch to light mode" : "Switch to dark mode"}
-                title={consumerTheme.isDark ? "Switch to light mode" : "Switch to dark mode"}
-                onClick={consumerTheme.toggleTheme}
-              >
-                {consumerTheme.isDark ? <Sun size={16} /> : <Moon size={16} />}
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Notifications"
-              title="Notifications"
-              onClick={() => setDialog("notifications")}
-            >
-              <Bell size={16} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Profile menu"
-              title="Profile menu"
-              onClick={() => setDialog("profile")}
-            >
-              <span className="avatar">
-                <UserRound size={15} />
-              </span>
-            </Button>
-          </div>
+          {engineer ? (
+            <>
+              <Brand />
+              <div className="engineering-topbar-right">
+                <nav className="engineering-topbar-nav" aria-label="Workspace navigation">
+                  <Link to="/consumer" title="Switch to consumer energy">
+                    Consumer energy
+                  </Link>
+                  <Link to="/" title="Back to home">
+                    Home
+                  </Link>
+                </nav>
+                <div className="topbar-actions">
+                  <div className="household-name">
+                    {dataset?.city.name ?? "Your grid"}
+                    <small className="block text-muted-foreground text-[9px] mt-1">
+                      Session workspace
+                    </small>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Notifications"
+                    title="Notifications"
+                    onClick={() => setDialog("notifications")}
+                  >
+                    <Bell size={16} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Profile menu"
+                    title="Profile menu"
+                    onClick={() => setDialog("profile")}
+                  >
+                    <span className="avatar">
+                      <UserRound size={15} />
+                    </span>
+                  </Button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="topbar-breadcrumb">
+                Consumer Energy <span className="mx-3">/</span> <strong>{title}</strong>
+              </div>
+              <div className="topbar-actions">
+                <div className="household-name">{profile?.displayName || "Your household"}</div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="consumer-theme-toggle"
+                  aria-label={consumerTheme.isDark ? "Switch to light mode" : "Switch to dark mode"}
+                  title={consumerTheme.isDark ? "Switch to light mode" : "Switch to dark mode"}
+                  onClick={consumerTheme.toggleTheme}
+                >
+                  {consumerTheme.isDark ? <Sun size={16} /> : <Moon size={16} />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Notifications"
+                  title="Notifications"
+                  onClick={() => setDialog("notifications")}
+                >
+                  <Bell size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Profile menu"
+                  title="Profile menu"
+                  onClick={() => setDialog("profile")}
+                >
+                  <span className="avatar">
+                    <UserRound size={15} />
+                  </span>
+                </Button>
+              </div>
+            </>
+          )}
         </header>
         {children}
-        {!engineer && mobileStandalone && (
+        {!engineer && mobileStandalone && !landscape && (
           <nav className="mobile-consumer-nav" aria-label="Consumer navigation">
             {(
               [
@@ -319,37 +359,39 @@ export function AppShell({
               : `${consumerTheme.dialogClassName}${mobileStandalone ? " mobile-consumer-dialog" : ""}`
           }
         >
-          <DialogHeader>
-            <DialogTitle>{dialog === "profile" ? "Your workspace" : "Notifications"}</DialogTitle>
-            <DialogDescription>
-              {dialog === "profile"
-                ? engineer
-                  ? "Your grid workspace"
-                  : "Manage your display name and local appliance workspace."
-                : "No notifications yet"}
-            </DialogDescription>
-          </DialogHeader>
-          {dialog === "profile" ? (
-            engineer ? (
-              <>
-                <div className="analysis-metric">
-                  <span>Workspace</span>
-                  <strong>Your grid</strong>
-                </div>
-                <Link
-                  to="/consumer"
-                  onClick={() => setDialog(null)}
-                  className="text-success flex items-center gap-2"
-                >
-                  Switch to consumer mode <ArrowRight size={14} />
-                </Link>
-              </>
+          <div className="mobile-consumer-dialog-scroll">
+            <DialogHeader>
+              <DialogTitle>{dialog === "profile" ? "Your workspace" : "Notifications"}</DialogTitle>
+              <DialogDescription>
+                {dialog === "profile"
+                  ? engineer
+                    ? "Your grid workspace"
+                    : "Manage your display name and local appliance workspace."
+                  : "No notifications yet"}
+              </DialogDescription>
+            </DialogHeader>
+            {dialog === "profile" ? (
+              engineer ? (
+                <>
+                  <div className="analysis-metric">
+                    <span>Workspace</span>
+                    <strong>Your grid</strong>
+                  </div>
+                  <Link
+                    to="/consumer"
+                    onClick={() => setDialog(null)}
+                    className="text-success flex items-center gap-2"
+                  >
+                    Switch to consumer mode <ArrowRight size={14} />
+                  </Link>
+                </>
+              ) : (
+                <AccountPanel />
+              )
             ) : (
-              <AccountPanel />
-            )
-          ) : (
-            <p className="text-xs text-muted-foreground">You’re all caught up.</p>
-          )}
+              <p className="text-xs text-muted-foreground">You’re all caught up.</p>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>
