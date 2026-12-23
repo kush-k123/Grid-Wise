@@ -750,6 +750,77 @@ export function EntryDialog({
                           onChange={(e) => updateField(field.key, e.target.value)}
                           className="w-full mt-2 border border-border bg-card text-foreground rounded-md p-3 resize-y"
                         />
+                      ) : kind === "appliance" && field.key === "category" ? (
+                        <>
+                          <select
+                            id={`entry-${field.key}`}
+                            required={field.required}
+                            value={categorySelect}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === "Other") {
+                                setCategorySelect("Other");
+                                setCustomCategory("");
+                                setFields((f) => ({ ...f, category: "" }));
+                                return;
+                              }
+                              setCategorySelect(val);
+                              setCustomCategory("");
+                              setFields((f) => {
+                                const next: Record<string, string> = { ...f, category: val };
+                                if (
+                                  kind === "appliance" &&
+                                  f["ratedPowerSource"] === "user-cleared" &&
+                                  val.trim().toLowerCase() !==
+                                    (f["category"] ?? "").trim().toLowerCase()
+                                ) {
+                                  next["ratedPowerSource"] = "";
+                                }
+                                return next;
+                              });
+                            }}
+                            className="w-full mt-2"
+                          >
+                            <option value="">Select category</option>
+                            {APPLIANCE_CATEGORY_PRESETS.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                          {categorySelect === "Other" && (
+                            <label htmlFor="entry-custom-category" className="mt-2 block">
+                              Enter category *
+                              <input
+                                id="entry-custom-category"
+                                required
+                                maxLength={80}
+                                value={customCategory}
+                                onChange={(e) => {
+                                  const value = e.target.value;
+                                  setCustomCategory(value);
+                                  setFields((f) => {
+                                    const cleaned = cleanApplianceInput(value, 80);
+                                    const next: Record<string, string> = {
+                                      ...f,
+                                      category: cleaned,
+                                    };
+                                    if (
+                                      kind === "appliance" &&
+                                      f["ratedPowerSource"] === "user-cleared" &&
+                                      cleaned.trim().toLowerCase() !==
+                                        (f["category"] ?? "").trim().toLowerCase()
+                                    ) {
+                                      next["ratedPowerSource"] = "";
+                                    }
+                                    return next;
+                                  });
+                                }}
+                                className="w-full mt-2"
+                              />
+                            </label>
+                          )}
+                        </>
                       ) : (
                         <input
                           id={`entry-${field.key}`}

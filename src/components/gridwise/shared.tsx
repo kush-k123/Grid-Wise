@@ -18,7 +18,7 @@ import {
   Target,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { useCity } from "./city-store";
 import { useAuth } from "./auth-store";
 import { AccountPanel } from "./account-panel";
@@ -121,93 +121,63 @@ export function AppShell({
   const { profile } = useAuth();
   const consumerTheme = useConsumerTheme();
   const reduceMotion = useReducedMotion() ?? false;
-  const [pathname, setPathname] = usePathname();
+  const [pathname] = usePathname();
   const activeConsumer = activeConsumerNav(pathname);
-  const sideLinksRef = useRef<HTMLElement | null>(null);
-  const [activeLinkRect, setActiveLinkRect] = useState<{ top: number; left: number; height: number } | null>(null);
-  useLayoutEffect(() => {
-    const nav = sideLinksRef.current;
-    if (!nav || !activeConsumer) {
-      setActiveLinkRect(null);
-      return;
-    }
-    const measure = () => {
-      const link = nav.querySelector<HTMLAnchorElement>(".side-link-consumer.active");
-      if (!link) {
-        // Keep the last known position rather than disappearing mid-transition.
-        setActiveLinkRect((prev) => prev);
-        return;
-      }
-      const navRect = nav.getBoundingClientRect();
-      const linkRect = link.getBoundingClientRect();
-      setActiveLinkRect({
-        top: linkRect.top - navRect.top,
-        left: linkRect.left - navRect.left,
-        height: linkRect.height,
-      });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(nav);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [activeConsumer]);
   if (embedded) return <>{children}</>;
   return (
     <div
       className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName} ${!engineer && mobileStandalone ? "mobile-consumer-shell" : ""} ${!engineer && !mobileStandalone ? "consumer-desktop-shell" : ""}`}
     >
-      <aside className="app-sidebar">
-        <Brand />
-        <div>
-          <p className="mode-label">
-            {engineer
-              ? "Grid workspace"
-              : mobileStandalone
-                ? "Your home, connected"
-                : "Home workspace"}
-          </p>
-          <nav className="side-links">
-            {(engineer ? engineerNav : consumerNav).map((item) => (
-              <Link
-                to={item.path}
-                key={item.name}
-                activeOptions={{ exact: true }}
-                title={item.name}
+      {!engineer && (
+        <aside className="app-sidebar">
+          <Brand />
+          <div>
+            <p className="mode-label">
+              {mobileStandalone ? "Your home, connected" : "Home workspace"}
+            </p>
+            <nav className="side-links">
+              {consumerNav.map((item) => (
+                <Link
+                  to={item.path}
+                  key={item.name}
+                  activeOptions={{ exact: true }}
+                  activeProps={{ className: "active" }}
+                  title={item.name}
+                >
+                  <item.icon size={17} />
+                  <span>{item.name}</span>
+                </Link>
+              ))}
+            </nav>
+          </div>
+          <div className="sidebar-bottom">
+            {(!mobileStandalone || landscape) && (
+              <button
+                type="button"
+                className="desktop-settings"
+                onClick={() => setDialog("profile")}
               >
-                <item.icon size={17} />
-                <span>{item.name}</span>
+                <Settings size={17} />
+                <span>Settings</span>
+              </button>
+            )}
+            {!appMode && (
+              <Link to="/engineer" title="Switch workspace">
+                <Wrench size={16} />
+                <span>
+                  Engineering mode <ArrowRight size={12} className="inline ml-1" />
+                </span>
               </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="sidebar-bottom">
-          {!engineer && !mobileStandalone && (
-            <button type="button" className="desktop-settings" onClick={() => setDialog("profile")}>
-              <Settings size={17} />
-              <span>Settings</span>
-            </button>
-          )}
-          {!appMode && (
-            <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
-              <Wrench size={16} />
-              <span>
-                {engineer ? "Consumer energy" : "Engineering mode"}{" "}
-                <ArrowRight size={12} className="inline ml-1" />
-              </span>
-            </Link>
-          )}
-          {!appMode && (
-            <Link to="/" title="Back to home">
-              <Home size={16} />
-              <span>Back to home</span>
-            </Link>
-          )}
-        </div>
-      </aside>
+            )}
+            {!appMode && (
+              <Link to="/" title="Back to home">
+                <Home size={16} />
+                <span>Back to home</span>
+              </Link>
+            )}
+          </div>
+        </aside>
+      )}
       <div className="app-main">
         {!engineer && !mobileStandalone && (
           <header className="consumer-website-header">

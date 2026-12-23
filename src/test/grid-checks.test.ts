@@ -55,6 +55,7 @@ describe("Provider diagram changes and selection checks", () => {
         source: [0, 0],
         sourceFeature: undefined,
         homes: [],
+        mappedBuildings: 1,
         paths: [
           {
             id: "1",

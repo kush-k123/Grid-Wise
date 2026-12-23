@@ -6,6 +6,7 @@ const flow: IllustrativeFlow = {
   source: [0, 0],
   sourceFeature: undefined,
   homes: [],
+  mappedBuildings: 4,
   paths: Array.from({ length: 4 }, (_, i) => ({
     id: String(i),
     points: [
@@ -102,6 +103,7 @@ const ring: IllustrativeFlow = {
   source: [0, 0],
   sourceFeature: undefined,
   homes: [],
+  mappedBuildings: 12,
   paths: Array.from({ length: 12 }, (_, i) => {
     const a = (i * Math.PI) / 6;
     return {
