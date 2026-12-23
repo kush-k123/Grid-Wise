@@ -3,7 +3,7 @@ export const APPLIANCE_COLOR_PALETTE = [
   "#60A5FA",
   "#5EEAD4",
   "#E879F9",
-  "#D4D4D8",
+  "#FBBF24",
 ] as const;
 
 export const APPLIANCE_COLORS_STORAGE_KEY = "gridwise:appliance-colors:v1";

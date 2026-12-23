@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -17,11 +18,12 @@ import {
   Target,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useCity } from "./city-store";
 import { useAuth } from "./auth-store";
 import { AccountPanel } from "./account-panel";
 import { useConsumerTheme } from "./consumer-theme";
+import { AnimatedValueString } from "./consumer-motion";
 import { Button } from "@/components/ui/button";
 import { useAppMode, useStandaloneMobileMode, useLandscape } from "./app-mode";
 import {
@@ -31,6 +33,25 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+
+/** Current pathname from the browser location (updates on popstate and nav clicks). */
+function usePathname() {
+  const [pathname, setPathname] = useState(() =>
+    typeof window !== "undefined" ? window.location.pathname : "/",
+  );
+  useLayoutEffect(() => {
+    const sync = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  return [pathname, setPathname] as const;
+}
+
+/** The consumer nav entry matching the current pathname (exact match, matching Link behavior). */
+function activeConsumerNav(pathname: string) {
+  return consumerNav.find((item) => item.path === pathname) ?? null;
+}
+
 export function Brand() {
   return (
     <Link to="/" className="brand" aria-label="GridWise home">
@@ -99,66 +120,94 @@ export function AppShell({
   const { dataset } = useCity();
   const { profile } = useAuth();
   const consumerTheme = useConsumerTheme();
+  const reduceMotion = useReducedMotion() ?? false;
+  const [pathname, setPathname] = usePathname();
+  const activeConsumer = activeConsumerNav(pathname);
+  const sideLinksRef = useRef<HTMLElement | null>(null);
+  const [activeLinkRect, setActiveLinkRect] = useState<{ top: number; left: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const nav = sideLinksRef.current;
+    if (!nav || !activeConsumer) {
+      setActiveLinkRect(null);
+      return;
+    }
+    const measure = () => {
+      const link = nav.querySelector<HTMLAnchorElement>(".side-link-consumer.active");
+      if (!link) {
+        // Keep the last known position rather than disappearing mid-transition.
+        setActiveLinkRect((prev) => prev);
+        return;
+      }
+      const navRect = nav.getBoundingClientRect();
+      const linkRect = link.getBoundingClientRect();
+      setActiveLinkRect({
+        top: linkRect.top - navRect.top,
+        left: linkRect.left - navRect.left,
+        height: linkRect.height,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [activeConsumer]);
   if (embedded) return <>{children}</>;
   return (
     <div
       className={`app-shell ${engineer ? "dark grid-shell" : consumerTheme.dialogClassName} ${!engineer && mobileStandalone ? "mobile-consumer-shell" : ""} ${!engineer && !mobileStandalone ? "consumer-desktop-shell" : ""}`}
     >
-      {!engineer && (
-        <aside className="app-sidebar">
-          <Brand />
-          <div>
-            <p className="mode-label">
-              {engineer
-                ? "Grid workspace"
-                : mobileStandalone
-                  ? "Your home, connected"
-                  : "Home workspace"}
-            </p>
-            <nav className="side-links">
-              {consumerNav.map((item) => (
-                <Link
-                  to={item.path}
-                  key={item.name}
-                  activeOptions={{ exact: true }}
-                  activeProps={{ className: "active" }}
-                  title={item.name}
-                >
-                  <item.icon size={17} />
-                  <span>{item.name}</span>
-                </Link>
-              ))}
-            </nav>
-          </div>
-          <div className="sidebar-bottom">
-            {!engineer && (!mobileStandalone || landscape) && (
-              <button
-                type="button"
-                className="desktop-settings"
-                onClick={() => setDialog("profile")}
+      <aside className="app-sidebar">
+        <Brand />
+        <div>
+          <p className="mode-label">
+            {engineer
+              ? "Grid workspace"
+              : mobileStandalone
+                ? "Your home, connected"
+                : "Home workspace"}
+          </p>
+          <nav className="side-links">
+            {(engineer ? engineerNav : consumerNav).map((item) => (
+              <Link
+                to={item.path}
+                key={item.name}
+                activeOptions={{ exact: true }}
+                title={item.name}
               >
-                <Settings size={17} />
-                <span>Settings</span>
-              </button>
-            )}
-            {!appMode && (
-              <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
-                <Wrench size={16} />
-                <span>
-                  {engineer ? "Consumer energy" : "Engineering mode"}{" "}
-                  <ArrowRight size={12} className="inline ml-1" />
-                </span>
+                <item.icon size={17} />
+                <span>{item.name}</span>
               </Link>
-            )}
-            {!appMode && (
-              <Link to="/" title="Back to home">
-                <Home size={16} />
-                <span>Back to home</span>
-              </Link>
-            )}
-          </div>
-        </aside>
-      )}
+            ))}
+          </nav>
+        </div>
+        <div className="sidebar-bottom">
+          {!engineer && !mobileStandalone && (
+            <button type="button" className="desktop-settings" onClick={() => setDialog("profile")}>
+              <Settings size={17} />
+              <span>Settings</span>
+            </button>
+          )}
+          {!appMode && (
+            <Link to={engineer ? "/consumer" : "/engineer"} title="Switch workspace">
+              <Wrench size={16} />
+              <span>
+                {engineer ? "Consumer energy" : "Engineering mode"}{" "}
+                <ArrowRight size={12} className="inline ml-1" />
+              </span>
+            </Link>
+          )}
+          {!appMode && (
+            <Link to="/" title="Back to home">
+              <Home size={16} />
+              <span>Back to home</span>
+            </Link>
+          )}
+        </div>
+      </aside>
       <div className="app-main">
         {!engineer && !mobileStandalone && (
           <header className="consumer-website-header">
@@ -193,27 +242,39 @@ export function AppShell({
               aria-label="Consumer navigation"
               hidden={!websiteMenuOpen}
             >
-              {consumerNav.map((item) => (
-                <Link
-                  key={item.name}
-                  to={item.path}
-                  activeOptions={{ exact: true }}
-                  onClick={() => setWebsiteMenuOpen(false)}
-                >
-                  <item.icon size={17} />
-                  <span>{item.name}</span>
-                </Link>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setWebsiteMenuOpen(false);
-                  setDialog("profile");
-                }}
-              >
-                <Settings size={17} />
-                <span>Settings</span>
-              </button>
+              <AnimatePresence initial={false}>
+                {websiteMenuOpen && (
+                  <motion.div
+                    className="consumer-website-menu-inner"
+                    initial={reduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: -8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: reduceMotion ? 0 : -6, scale: reduceMotion ? 1 : 0.985 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    {consumerNav.map((item) => (
+                      <Link
+                        key={item.name}
+                        to={item.path}
+                        activeOptions={{ exact: true }}
+                        onClick={() => setWebsiteMenuOpen(false)}
+                      >
+                        <item.icon size={17} />
+                        <span>{item.name}</span>
+                      </Link>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWebsiteMenuOpen(false);
+                        setDialog("profile");
+                      }}
+                    >
+                      <Settings size={17} />
+                      <span>Settings</span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </nav>
           </header>
         )}
@@ -325,18 +386,30 @@ export function AppShell({
                 ["Insights", "/consumer/savings", BarChart3],
                 ["Goals", "/consumer/goals", Target],
               ] as const
-            ).map(([label, path, Icon]) => (
-              <Link
-                key={label}
-                to={path}
-                activeOptions={{ exact: true }}
-                activeProps={{ className: "active" }}
-                aria-label={label}
-              >
-                <Icon size={19} strokeWidth={1.8} />
-                <span>{label}</span>
-              </Link>
-            ))}
+            ).map(([label, path, Icon]) => {
+              const isActive = activeConsumer?.path === path;
+              return (
+                <Link
+                  key={label}
+                  to={path}
+                  activeOptions={{ exact: true }}
+                  activeProps={{ className: "active" }}
+                  aria-label={label}
+                  className="mobile-consumer-nav-item"
+                >
+                  {isActive && (
+                    <motion.span
+                      {...(reduceMotion ? {} : { layoutId: "consumer-mobile-tab-indicator" })}
+                      className="mobile-nav-indicator"
+                      transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <Icon size={19} strokeWidth={1.8} />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
           </nav>
         )}
         {engineer && (
@@ -450,14 +523,23 @@ export function Metric({
   icon: LucideIcon;
   positive?: boolean;
 }) {
+  const valueIsNumeric = /^-?\d[\d,.]*$/.test(value.trim());
+  const [prefix, suffix] = unit ? [value, unit] : [value, undefined];
   return (
     <div className="metric">
       <div className="metric-label">
+        <span className="metric-icon">
+          <Icon size={14} strokeWidth={2} />
+        </span>
         {label}
-        <Icon size={15} />
       </div>
       <div className="metric-value">
-        {value} <small>{unit}</small>
+        {valueIsNumeric ? (
+          <AnimatedValueString value={prefix} />
+        ) : (
+          value
+        )}{" "}
+        {suffix && <small>{suffix}</small>}
       </div>
       <div className="metric-foot">
         {positive && <ArrowDownLeft size={12} className="inline text-success mr-1" />}

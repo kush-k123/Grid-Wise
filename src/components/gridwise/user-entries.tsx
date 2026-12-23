@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { useWorkspace } from "./workspace-store";
 import { PanelTitle } from "./shared";
 import { useCity } from "./city-store";
 import { eligibleConnectionAssets, isEntryInCity } from "@/data/city-scope";
+import { ConsumerReveal, ConsumerPressable } from "./consumer-motion";
 export function EmptyState({
   icon: Icon,
   title,
@@ -17,15 +18,18 @@ export function EmptyState({
   icon: LucideIcon;
   title: string;
   description: string;
-  action?: React.ReactNode;
+  action?: ReactNode;
 }) {
   return (
-    <div className="min-h-72 flex flex-col items-center justify-center text-center px-6 py-12 border-y border-dashed border-border">
+    <ConsumerReveal
+      as="div"
+      className="min-h-72 flex flex-col items-center justify-center text-center px-6 py-12 border-y border-dashed border-border"
+    >
       <Icon size={30} strokeWidth={1.3} className="text-muted-foreground mb-5" />
       <h2 className="text-base">{title}</h2>
       <p className="text-xs text-muted-foreground leading-6 max-w-sm mt-2 mb-6">{description}</p>
       {action}
-    </div>
+    </ConsumerReveal>
   );
 }
 export function EntryActions({
@@ -52,25 +56,29 @@ export function EntryActions({
 
   return (
     <div className="flex gap-1 shrink-0">
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`Edit ${entry.name}`}
-        title="Edit"
-        onClick={() => onEdit(entry)}
-      >
-        <Pencil size={14} />
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`Delete ${entry.name}`}
-        title="Delete"
-        disabled={deleting || applianceSaving}
-        onClick={() => void remove()}
-      >
-        <Trash2 size={14} />
-      </Button>
+      <ConsumerPressable className="entry-action">
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Edit ${entry.name}`}
+          title="Edit"
+          onClick={() => onEdit(entry)}
+        >
+          <Pencil size={14} />
+        </Button>
+      </ConsumerPressable>
+      <ConsumerPressable className="entry-action">
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Delete ${entry.name}`}
+          title="Delete"
+          disabled={deleting || applianceSaving}
+          onClick={() => void remove()}
+        >
+          <Trash2 size={14} />
+        </Button>
+      </ConsumerPressable>
     </div>
   );
 }

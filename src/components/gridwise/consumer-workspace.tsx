@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { useReducedMotion } from "framer-motion";
 import {
   Activity,
   ArrowRight,
   Check,
   ChevronDown,
   Clock3,
-  DollarSign,
   Leaf,
   Lightbulb,
   LoaderCircle,
   Plus,
   ScanLine,
   Target,
+  Trash2,
   Zap,
 } from "lucide-react";
 import {
@@ -69,6 +70,30 @@ import {
 } from "@/data/savings-suggestions";
 import { getSavingsSuggestions } from "@/lib/savings-suggestions.functions";
 import { APPLIANCE_COLOR_PALETTE, getPersistentApplianceColors } from "@/data/appliance-colors";
+import {
+  ConsumerCard,
+  ConsumerReveal,
+  ConsumerStagger,
+  ConsumerStaggerItem,
+  ConsumerPressable,
+  AnimatedNumber,
+  AnimatedValueString,
+  ConsumerProgress,
+  ConsumerRing,
+  useConsumerMotion,
+  consumerExpandTransition,
+} from "./consumer-motion";
+import {
+  CHART_COLORS,
+  useChartMotion,
+  chartAnimationProps,
+  chartPieAnimationProps,
+  ConsumerTooltip,
+  consumerAxisTick,
+  consumerGridProps,
+  consumerPieCell,
+  consumerTooltipProps,
+} from "./consumer-charts";
 
 const SAVINGS_APPLIANCE_FIELD_KEYS = [
   "category",
@@ -117,6 +142,30 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+function categoryColor(category: string): string {
+  const normalized = category.trim().toLowerCase() || "uncategorized";
+  let hash = 2166136261;
+  for (let index = 0; index < normalized.length; index += 1) {
+    hash ^= normalized.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  const categoryPalette = [
+    "#60A5FA",
+    "#5EEAD4",
+    "#E879F9",
+    "#FBBF24",
+    "#34D399",
+    "#A78BFA",
+    "#FB7185",
+    "#38BDF8",
+    "#E11D48",
+    "#6366F1",
+    "#A16207",
+    "#F472B6",
+  ];
+  return categoryPalette[(hash >>> 0) % categoryPalette.length] ?? categoryPalette[0]!;
+}
+
 function applianceBreakdownColors(applianceIds: string[]): Map<string, string> {
   return new Map(Object.entries(getPersistentApplianceColors(applianceIds)));
 }
@@ -145,6 +194,26 @@ function usageComparisonLabel(entry: WorkspaceEntry): string | null {
   return `${comparison.deltaPercent > 0 ? "+" : ""}${comparison.deltaPercent.toFixed(0)}% vs previous saved estimate`;
 }
 
+function useOverviewMotion() {
+  const { reduce } = useConsumerMotion();
+  return { reduce };
+}
+
+/** Animated metric value that only animates numeric tokens. */
+function MetricValue({ value, unit }: { value: string; unit?: string }) {
+  const numeric = /^-?\d[\d,.]*$/.test(value.trim());
+  return (
+    <>
+      {numeric ? (
+        <AnimatedValueString value={value} className="gw-metric-value" />
+      ) : (
+        <span className="gw-metric-value">{value}</span>
+      )}
+      {unit && <span className="gw-metric-unit">{unit}</span>}
+    </>
+  );
+}
+
 export function ConsumerOverview() {
   const mobileStandalone = useStandaloneMobileMode();
   const landscape = useLandscape();
@@ -154,8 +223,9 @@ export function ConsumerOverview() {
   const [add, setAdd] = useState(false);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [chartOpen, setChartOpen] = useState(false);
-  const [selectedApplianceId, setSelectedApplianceId] = useState<string | null>(null);
+  const [selectedType, setSelectedType] = useState<string | null>(null);
   const [todayLabel, setTodayLabel] = useState("");
+  const reduce = useReducedMotion() ?? false;
   useEffect(() => {
     setTodayLabel(
       new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(
@@ -179,117 +249,39 @@ export function ConsumerOverview() {
   }));
   const missing = appliances.length - estimated.length;
   const total = totalMonthlyKwh(appliances);
-  const selected =
-    applianceSlices.find((appliance) => appliance.id === selectedApplianceId) ?? applianceSlices[0];
+  const groups = useMemo(() => {
+    const totals = new Map<string, number>();
+    const applianceNames = new Map<string, string[]>();
+    for (const appliance of appliances) {
+      const energy = applianceMonthlyKwh(appliance);
+      if (!energy) continue;
+      const type = appliance.fields["category"]?.trim() || "Uncategorized";
+      totals.set(type, (totals.get(type) ?? 0) + energy.kwh);
+      const names = applianceNames.get(type) ?? [];
+      const applianceName = appliance.name.trim() || type;
+      if (!names.includes(applianceName)) names.push(applianceName);
+      applianceNames.set(type, names);
+    }
+    return [...totals.entries()].map(([name, kwh]) => ({
+      name,
+      kwh,
+      applianceNames: applianceNames.get(name) ?? [name],
+    }));
+  }, [appliances]);
+  const groupColors = useMemo(
+    () => new Map(groups.map((group) => [group.name, categoryColor(group.name)])),
+    [groups],
+  );
+  const currentType =
+    selectedType && groups.some((group) => group.name === selectedType)
+      ? selectedType
+      : (groups[0]?.name ?? null);
+  const selected = groups.find((group) => group.name === currentType);
   const displayAppliances = appliances.slice(0, 5);
   const goals = state.entries.filter((entry) => entry.kind === "goal");
   const rate = electricityRateDetails(state.entries);
   const monthlyCostEstimate = rate.rate > 0 ? total * rate.rate : null;
-  const chartDialog = (
-    <Dialog open={chartOpen} onOpenChange={setChartOpen}>
-      <DialogContent
-        className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}${mobileStandalone ? " mobile-consumer-dialog left-0 top-0 translate-x-0 translate-y-0" : ""}`}
-      >
-        <DialogHeader>
-          <DialogTitle>Energy by appliance</DialogTitle>
-          <DialogDescription>
-            Estimated monthly use by individual appliance. Select a slice or appliance to view its
-            share.
-          </DialogDescription>
-        </DialogHeader>
-        {applianceSlices.length === 0 ? (
-          <p className="py-8 text-sm text-muted-foreground">
-            No usable monthly energy estimates are available.
-          </p>
-        ) : (
-          <div className="energy-chart-layout grid min-w-0 gap-5 md:grid-cols-[minmax(250px,0.9fr)_minmax(0,1.1fr)] md:items-center">
-            <div className="expanded-chart-wrap">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={applianceSlices}
-                    dataKey="kwh"
-                    nameKey="name"
-                    innerRadius="48%"
-                    outerRadius="75%"
-                    paddingAngle={2}
-                    stroke="none"
-                    isAnimationActive={false}
-                    onClick={(data) => setSelectedApplianceId(String(data.id))}
-                  >
-                    {applianceSlices.map((appliance) => (
-                      <Cell
-                        key={appliance.id}
-                        fill={
-                          appliance.id === selected?.id
-                            ? (overviewApplianceColors.get(appliance.id) ??
-                              APPLIANCE_COLOR_PALETTE[0])
-                            : "#34363E"
-                        }
-                        className="cursor-pointer"
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="donut-center">
-                <strong>{formatKwh(total)}</strong>
-                <span>estimated kWh/mo</span>
-              </div>
-            </div>
-            <div className="min-w-0">
-              <p className="mb-3 text-xs text-muted-foreground">Choose an appliance</p>
-              <div className="space-y-2">
-                {applianceSlices.map((appliance) => {
-                  const share = sharePercent(appliance.kwh, total);
-                  const active = appliance.id === selected?.id;
-                  return (
-                    <button
-                      key={appliance.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSelectedApplianceId(appliance.id)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-accent" : "border-border hover:bg-muted"}`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm">{appliance.name}</span>
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          {formatKwh(appliance.kwh)} kWh · {share.toFixed(1)}%
-                        </span>
-                      </span>
-                      <i
-                        className="h-3 w-3 shrink-0 rounded-full"
-                        style={{
-                          background: active
-                            ? (overviewApplianceColors.get(appliance.id) ??
-                              APPLIANCE_COLOR_PALETTE[0])
-                            : "#34363E",
-                        }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-              {selected && (
-                <div className="mt-4 rounded-md bg-muted/50 p-4" aria-live="polite">
-                  <p className="text-xs text-muted-foreground">Selected appliance</p>
-                  <p className="mt-1 break-words text-base font-medium">{selected.name}</p>
-                  <p className="mt-3 text-sm">
-                    {formatKwh(selected.kwh)} kWh/month ·{" "}
-                    {sharePercent(selected.kwh, total).toFixed(1)}% of total estimated use
-                  </p>
-                  <p className="mt-2 text-[10px] text-muted-foreground">
-                    Estimate based on saved appliance usage data
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
+  const chartMotion = chartPieAnimationProps(reduce);
   if (mobileStandalone) {
     if (appliancesLoading) {
       return (
@@ -536,7 +528,11 @@ export function ConsumerOverview() {
           <p className="mobile-subtitle">Your estimated home energy</p>
           <section className="mobile-hero-energy">
             <div>
-              <strong>{formatKwh(total)}</strong>
+              <AnimatedNumber
+                value={total}
+                format={(v) => formatKwh(v)}
+                className="mobile-hero-value"
+              />
               <span>kWh</span>
             </div>
             <p>Estimated monthly use</p>
@@ -555,17 +551,9 @@ export function ConsumerOverview() {
                 <h2>Where it goes</h2>
                 <p>Estimated monthly appliance use</p>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                className="min-h-11 shrink-0"
-                disabled={applianceSlices.length === 0}
-                onClick={() => setChartOpen(true)}
-              >
-                Expand chart
-              </Button>
+              <Zap size={18} />
             </div>
-            {applianceSlices.length ? (
+            {groups.length ? (
               <>
                 <div className="mobile-donut-row">
                   <div className="overview-chart-wrap">
@@ -579,7 +567,7 @@ export function ConsumerOverview() {
                           outerRadius={59}
                           paddingAngle={2}
                           stroke="none"
-                          isAnimationActive={false}
+                          {...chartMotion}
                         >
                           {applianceSlices.map((appliance) => (
                             <Cell
@@ -662,7 +650,6 @@ export function ConsumerOverview() {
           />
         )}
         {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
-        {chartDialog}
       </AppShell>
     );
   }
@@ -701,220 +688,225 @@ export function ConsumerOverview() {
             <small>Based on {rate.source} · estimates only</small>
           </section>
         )}
-        <div className="grid grid-cols-1 gap-4 mb-7 sm:grid-cols-3">
-          <Metric
-            label="Estimated monthly"
-            value={formatKwh(total)}
-            unit="kWh"
-            foot="From your usage patterns"
-            icon={Zap}
-          />
-          <Metric
-            label="Appliances counted"
-            value={`${estimated.length}/${appliances.length}`}
-            foot="With a monthly estimate"
-            icon={ScanLine}
-          />
-          <Metric
-            label="Needs an estimate"
-            value={String(missing)}
-            foot="Add rated power or monthly use"
-            icon={Activity}
-          />
-        </div>
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <section className="panel min-w-0">
-            <PanelTitle
-              title="Appliances"
-              description={`${appliances.length} in your home`}
-              action={
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/consumer/home-energy" hash="appliances">
-                    View all
-                  </Link>
-                </Button>
-              }
+        <ConsumerReveal as="section" className="overview-metrics">
+          <div className="grid grid-cols-1 gap-4 mb-7 sm:grid-cols-3">
+            <Metric
+              label="Estimated monthly"
+              value={formatKwh(total)}
+              unit="kWh"
+              foot="From your usage patterns"
+              icon={Zap}
             />
-            {appliances.length === 0 ? (
-              <EmptyState
-                icon={ScanLine}
-                title="No appliances yet"
-                description="Add an appliance to start tracking your home energy."
+            <Metric
+              label="Appliances counted"
+              value={`${estimated.length}/${appliances.length}`}
+              foot="With a monthly estimate"
+              icon={ScanLine}
+            />
+            <Metric
+              label="Needs an estimate"
+              value={String(missing)}
+              foot="Add rated power or monthly use"
+              icon={Activity}
+            />
+          </div>
+        </ConsumerReveal>
+        <ConsumerReveal as="section" className="overview-grid" delay={0.08}>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            <section className="panel min-w-0">
+              <PanelTitle
+                title="Appliances"
+                description={`${appliances.length} in your home`}
                 action={
-                  <Button onClick={() => setAdd(true)}>
-                    <Plus />
-                    Add appliance
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/consumer/home-energy" hash="appliances">
+                      View all
+                    </Link>
                   </Button>
                 }
               />
-            ) : (
-              <div className="divide-y divide-border">
-                {displayAppliances.map((appliance) => (
-                  <div key={appliance.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm">{appliance.name}</p>
-                      <p className="mt-1 truncate text-xs text-muted-foreground">
-                        {appliance.fields["category"] ||
-                          applianceRoom(appliance.fields) ||
-                          "Appliance"}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {applianceMonthlyKwh(appliance)
-                        ? `${formatKwh(applianceMonthlyKwh(appliance)!.kwh)} kWh/mo`
-                        : "Estimate needed"}
-                    </span>
-                  </div>
-                ))}
-                {appliances.length > displayAppliances.length && (
-                  <p className="pt-3 text-xs text-muted-foreground">
-                    And {appliances.length - displayAppliances.length} more
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
-          <section className="panel min-w-0">
-            <PanelTitle
-              title="Energy by appliance"
-              description="Estimated monthly use by appliance type"
-              action={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setChartOpen(true)}
-                  disabled={applianceSlices.length === 0}
-                >
-                  Expand chart
-                </Button>
-              }
-            />
-            {applianceSlices.length === 0 ? (
-              <p className="border-y border-dashed border-border py-8 text-sm text-muted-foreground">
-                {appliances.length
-                  ? "No usable monthly estimates yet."
-                  : "Add appliances with usage details to see estimated energy use."}
-              </p>
-            ) : (
-              <>
-                <div className="overview-chart-wrap">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={applianceSlices}
-                        dataKey="kwh"
-                        nameKey="name"
-                        innerRadius={48}
-                        outerRadius={72}
-                        paddingAngle={2}
-                        stroke="none"
-                        isAnimationActive={false}
-                      >
-                        {applianceSlices.map((appliance) => (
-                          <Cell
-                            key={appliance.id}
-                            fill={
-                              overviewApplianceColors.get(appliance.id) ??
-                              APPLIANCE_COLOR_PALETTE[0]
-                            }
-                          />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="donut-center">
-                    <strong>{formatKwh(total)}</strong>
-                    <span>estimated kWh/mo</span>
-                  </div>
-                </div>
-                <p className="mt-2 text-center text-[10px] text-muted-foreground">
-                  Estimates from your usage patterns and saved appliance data
-                </p>
-                <div className="mt-3 space-y-2">
-                  {applianceSlices.slice(0, 4).map((appliance) => (
-                    <div
+              {appliances.length === 0 ? (
+                <EmptyState
+                  icon={ScanLine}
+                  title="No appliances yet"
+                  description="Add an appliance to start tracking your home energy."
+                  action={
+                    <Button onClick={() => setAdd(true)}>
+                      <Plus />
+                      Add appliance
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="divide-y divide-border">
+                  {displayAppliances.map((appliance) => (
+                    <ConsumerCard
                       key={appliance.id}
-                      className="flex items-center justify-between gap-2 text-xs"
+                      interactive
+                      className="flex items-center justify-between gap-3 py-3"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm">{appliance.name}</p>
+                        <p className="mt-1 truncate text-xs text-muted-foreground">
+                          {appliance.fields["category"] ||
+                            applianceRoom(appliance.fields) ||
+                            "Appliance"}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {applianceMonthlyKwh(appliance)
+                          ? `${formatKwh(applianceMonthlyKwh(appliance)!.kwh)} kWh/mo`
+                          : "Estimate needed"}
+                      </span>
+                    </ConsumerCard>
+                  ))}
+                  {appliances.length > displayAppliances.length && (
+                    <p className="pt-3 text-xs text-muted-foreground">
+                      And {appliances.length - displayAppliances.length} more
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+            <section className="panel min-w-0">
+              <PanelTitle
+                title="Energy by appliance"
+                description="Estimated monthly use by appliance type"
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setChartOpen(true)}
+                    disabled={groups.length === 0}
+                  >
+                    Expand chart
+                  </Button>
+                }
+              />
+              {groups.length === 0 ? (
+                <p className="border-y border-dashed border-border py-8 text-sm text-muted-foreground">
+                  {appliances.length
+                    ? "No usable monthly estimates yet."
+                    : "Add appliances with usage details to see estimated energy use."}
+                </p>
+              ) : (
+                <>
+                  <div className="overview-chart-wrap">
+                    <div className="pie-total">
+                      <strong>{formatKwh(total)}</strong>
+                      <span>estimated kWh/mo</span>
+                    </div>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={applianceSlices.filter((slice) => slice.kwh > 0)}
+                          dataKey="kwh"
+                          nameKey="name"
+                          innerRadius={0}
+                          outerRadius={80}
+                          paddingAngle={0}
+                          stroke="none"
+                          minAngle={1}
+                          {...chartMotion}
+                        >
+                          {applianceSlices.map((appliance) => (
+                            <Cell
+                              key={appliance.id}
+                              fill={
+                                overviewApplianceColors.get(appliance.id) ??
+                                APPLIANCE_COLOR_PALETTE[0]
+                              }
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="mt-2 text-center text-[10px] text-muted-foreground">
+                    Estimates from your usage patterns and saved appliance data
+                  </p>
+                  <div className="pie-legend">
+                    {applianceSlices.slice(0, 4).map((appliance) => (
+                      <div
+                        key={appliance.id}
+                      >
                         <i
-                          className="h-2 w-2 shrink-0 rounded-full"
                           style={{
                             background:
                               overviewApplianceColors.get(appliance.id) ??
                               APPLIANCE_COLOR_PALETTE[0],
                           }}
                         />
-                        <span className="truncate">{appliance.name}</span>
-                      </span>
-                      <span className="shrink-0 tabular-nums">{formatKwh(appliance.kwh)} kWh</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
-          <section className="panel min-w-0">
-            <PanelTitle
-              title="Goals"
-              description="Progress on your saved goals"
-              action={
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/consumer/home-energy" hash="goals">
-                    See all
-                  </Link>
-                </Button>
-              }
-            />
-            {goals.length === 0 ? (
-              <EmptyState
-                icon={Target}
-                title="No goals yet"
-                description="Save a savings opportunity to track it here."
+                        <span>{appliance.name}</span>
+                        <b>{formatKwh(appliance.kwh)} kWh</b>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+            <section className="panel min-w-0">
+              <PanelTitle
+                title="Goals"
+                description="Progress on your saved goals"
                 action={
-                  <Button asChild variant="outline">
-                    <Link to="/consumer/home-energy" hash="savings">
-                      Explore savings
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/consumer/home-energy" hash="goals">
+                      See all
                     </Link>
                   </Button>
                 }
               />
-            ) : (
-              <div className="space-y-3">
-                {goals.slice(0, 2).map((goal) => {
-                  const monthlyKwh = Number(goal.fields["monthlyKwh"]);
-                  const monthlyCost = Number(goal.fields["monthlyCost"]);
-                  const hasKwh = Number.isFinite(monthlyKwh) && monthlyKwh > 0;
-                  const hasCost = Number.isFinite(monthlyCost) && monthlyCost > 0;
-                  return (
-                    <article key={goal.id} className="rounded-lg border border-border p-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 break-words text-sm">{goal.name}</p>
-                        <span
-                          className={
-                            (goal.fields["status"] ?? "Active") === "Achieved"
-                              ? "badge good"
-                              : "badge"
-                          }
-                        >
-                          {goal.fields["status"] ?? "Active"}
-                        </span>
-                      </div>
-                      {(hasKwh || hasCost) && (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {hasKwh ? `Est. ${formatSavingsKwh(monthlyKwh)} kWh/mo` : ""}
-                          {hasKwh && hasCost ? " · " : ""}
-                          {hasCost ? `${formatSavingsCost(monthlyCost)}/mo` : ""}
-                        </p>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
+              {goals.length === 0 ? (
+                <EmptyState
+                  icon={Target}
+                  title="No goals yet"
+                  description="Save a savings opportunity to track it here."
+                  action={
+                    <Button asChild variant="outline">
+                      <Link to="/consumer/home-energy" hash="savings">
+                        Explore savings
+                      </Link>
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="space-y-3">
+                  {goals.slice(0, 2).map((goal) => {
+                    const monthlyKwh = Number(goal.fields["monthlyKwh"]);
+                    const monthlyCost = Number(goal.fields["monthlyCost"]);
+                    const hasKwh = Number.isFinite(monthlyKwh) && monthlyKwh > 0;
+                    const hasCost = Number.isFinite(monthlyCost) && monthlyCost > 0;
+                    return (
+                      <article key={goal.id} className="rounded-lg border border-border p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="min-w-0 break-words text-sm">{goal.name}</p>
+                          <span
+                            className={
+                              (goal.fields["status"] ?? "Active") === "Achieved"
+                                ? "badge good"
+                                : "badge"
+                            }
+                          >
+                            {goal.fields["status"] ?? "Active"}
+                          </span>
+                        </div>
+                        {(hasKwh || hasCost) && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {hasKwh ? `Est. ${formatSavingsKwh(monthlyKwh)} kWh/mo` : ""}
+                            {hasKwh && hasCost ? " · " : ""}
+                            {hasCost ? `${formatSavingsCost(monthlyCost)}/mo` : ""}
+                          </p>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </ConsumerReveal>
       </div>
       {add && (
         <EntryDialog
@@ -926,7 +918,107 @@ export function ConsumerOverview() {
         />
       )}
       {checkin && <ApplianceUsageCheckin appliance={checkin} onClose={() => setCheckin(null)} />}
-      {chartDialog}
+      <Dialog open={chartOpen} onOpenChange={setChartOpen}>
+        <DialogContent
+          className={`energy-chart-dialog max-w-4xl overflow-y-auto ${consumerDialogClass}${mobileStandalone ? " mobile-consumer-dialog left-0 top-0 translate-x-0 translate-y-0" : ""}`}
+        >
+          <DialogHeader>
+            <DialogTitle>Energy by appliance</DialogTitle>
+            <DialogDescription>
+              Estimated monthly use grouped by appliance type. Select a chart slice or type to view
+              its share.
+            </DialogDescription>
+          </DialogHeader>
+          {groups.length === 0 ? (
+            <p className="py-8 text-sm text-muted-foreground">
+              No usable monthly energy estimates are available.
+            </p>
+          ) : (
+            <div className="grid min-w-0 gap-5 md:grid-cols-[minmax(250px,0.9fr)_minmax(0,1.1fr)] md:items-center">
+              <div className="expanded-chart-wrap">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={groups}
+                      dataKey="kwh"
+                      nameKey="name"
+                      innerRadius="48%"
+                      outerRadius="75%"
+                      paddingAngle={2}
+                      stroke="none"
+                      {...chartMotion}
+                      onClick={(data) => setSelectedType(String(data.name))}
+                    >
+                      {groups.map((group) => (
+                        <Cell
+                          key={group.name}
+                          fill={
+                            group.name === currentType
+                              ? (groupColors.get(group.name) ?? APPLIANCE_COLOR_PALETTE[0])
+                              : "#9CA3AF"
+                          }
+                          className="cursor-pointer"
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="donut-center">
+                  <strong>{formatKwh(total)}</strong>
+                  <span>estimated kWh/mo</span>
+                </div>
+              </div>
+              <div className="min-w-0">
+                <p className="mb-3 text-xs text-muted-foreground">Choose an appliance type</p>
+                <div className="space-y-2">
+                  {groups.map((group) => {
+                    const share = sharePercent(group.kwh, total);
+                    const active = group.name === currentType;
+                    return (
+                      <button
+                        key={group.name}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedType(group.name)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-accent" : "border-border hover:bg-muted"}`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm">{group.name}</span>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {formatKwh(group.kwh)} kWh · {share.toFixed(1)}%
+                          </span>
+                        </span>
+                        <i
+                          className="h-3 w-3 shrink-0 rounded-full"
+                          style={{
+                            background: active
+                              ? (groupColors.get(group.name) ?? APPLIANCE_COLOR_PALETTE[0])
+                              : "#9CA3AF",
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                {selected && (
+                  <div className="mt-4 rounded-md bg-muted/50 p-4" aria-live="polite">
+                    <p className="text-xs text-muted-foreground">Selected appliance type</p>
+                    <p className="mt-1 break-words text-base font-medium">{selected.name}</p>
+                    <p className="mt-3 text-sm">
+                      {formatKwh(selected.kwh)} kWh/month ·{" "}
+                      {sharePercent(selected.kwh, total).toFixed(1)}% of total estimated use
+                    </p>
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      Estimate based on saved appliance usage data
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
@@ -956,6 +1048,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<"new" | WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const appliances = state.entries.filter((e) => e.kind === "appliance");
   const applianceColors = useMemo(
     () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
@@ -1025,89 +1118,25 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                 />
               }
             />
-            {mobileStandalone && landscape ? (
-              <div className="app-appliance-list">
-                {filtered.map((appliance) => {
-                  const energy = applianceMonthlyKwh(appliance);
-                  const watts = ratedWatts(appliance);
-                  const color = applianceColors.get(appliance.id) ?? APPLIANCE_COLOR_PALETTE[0];
-                  return (
-                    <details
-                      className="app-appliance-card"
-                      key={appliance.id}
-                      open={appliances.indexOf(appliance) === 0}
-                    >
-                      <summary className="app-appliance-summary">
-                        <i
-                          style={{ background: color }}
-                          className="app-color-bar"
-                          aria-hidden="true"
-                        />
-                        <div className="app-appliance-summary-copy min-w-0">
-                          <h2 className="text-sm font-medium">{appliance.name}</h2>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {capitalize(
-                              appliance.fields["category"]?.trim() ||
-                                applianceRoom(appliance.fields) ||
-                                "Appliance",
-                            )}
-                          </p>
-                        </div>
-                        <div className="app-appliance-summary-stats">
-                          <span className="block text-sm tabular-nums">
-                            {energy ? formatKwh(energy.kwh) : "—"} kWh
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {energy && electricityRate > 0
-                              ? `$${(energy.kwh * electricityRate).toFixed(2)}/mo`
-                              : "—"}
-                          </span>
-                        </div>
-                        <EntryActions entry={appliance} onEdit={setDialog} />
-                        <ChevronDown size={17} className="app-expand-icon" />
-                      </summary>
-                      <div className="app-appliance-expansion">
-                        <div className="app-expansion-item">
-                          <span className="text-muted-foreground">Rated power:</span>
-                          <span>{watts !== null ? `${watts} W` : "Not provided"}</span>
-                        </div>
-                        {energy && applianceTotalKwh > 0 && (
-                          <div className="app-expansion-item">
-                            <span className="text-muted-foreground">Share of total:</span>
-                            <span className="tabular-nums">
-                              {Math.round((energy.kwh / applianceTotalKwh) * 100)}%
-                            </span>
-                          </div>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="app-update-button"
-                          onClick={() => setCheckin(appliance)}
-                        >
-                          <Clock3 size={15} /> Update usage
-                        </Button>
-                      </div>
-                    </details>
-                  );
-                })}
-                {filtered.length === 0 && (
-                  <p className="pt-3 text-xs text-muted-foreground">No matching appliances.</p>
-                )}
-              </div>
-            ) : mobileStandalone ? (
+            {mobileStandalone ? (
               <div className="mobile-appliance-list">
                 {filtered.map((appliance) => {
                   const energy = applianceMonthlyKwh(appliance);
                   const watts = ratedWatts(appliance);
                   const assumption = operatingAssumption(appliance);
+                  const isExpanded = expandedId === appliance.id;
                   return (
-                    <details
-                      className="mobile-card mobile-appliance-card"
+                    <ConsumerCard
                       key={appliance.id}
-                      open={appliances.indexOf(appliance) === 0}
+                      interactive
+                      className="mobile-card mobile-appliance-card"
                     >
-                      <summary className="mobile-appliance-summary">
+                      <button
+                        type="button"
+                        className="mobile-appliance-summary"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedId(isExpanded ? null : appliance.id)}
+                      >
                         <i
                           style={{
                             background:
@@ -1126,44 +1155,52 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                           {energy ? `${formatKwh(energy.kwh)} kWh` : "— kWh"}
                           <small>estimated</small>
                         </span>
-                        <ChevronDown size={17} className="mobile-expand-icon" />
-                      </summary>
-                      <div className="mobile-appliance-stats">
-                        <div>
-                          <strong>{energy ? formatKwh(energy.kwh) : "—"}</strong>
-                          <span>est. kWh/mo</span>
+                        <ChevronDown
+                          size={17}
+                          className={`mobile-expand-icon ${isExpanded ? "mobile-expand-open" : ""}`}
+                          style={{ transform: isExpanded ? "rotate(180deg)" : undefined }}
+                        />
+                      </button>
+                      {isExpanded && (
+                        <div className="mobile-appliance-detail">
+                          <div className="mobile-appliance-stats">
+                            <div>
+                              <strong>{energy ? formatKwh(energy.kwh) : "—"}</strong>
+                              <span>est. kWh/mo</span>
+                            </div>
+                            <div>
+                              <strong>
+                                {energy && electricityRate > 0
+                                  ? `$${(energy.kwh * electricityRate).toFixed(2)}`
+                                  : "—"}
+                              </strong>
+                              <span>est. cost/mo</span>
+                            </div>
+                          </div>
+                          <p className="mobile-assumption">
+                            Rated power: {watts !== null ? `${watts} W` : "Not provided"} ·{" "}
+                            {assumption?.label ||
+                              (energy
+                                ? energySourceLabel(energy.source)
+                                : "Add a usage assumption to estimate energy")}
+                            {energy && applianceTotalKwh > 0
+                              ? ` · ${Math.round((energy.kwh / applianceTotalKwh) * 100)}% of total`
+                              : ""}
+                          </p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="mobile-checkin-button"
+                            onClick={() => setCheckin(appliance)}
+                          >
+                            <Clock3 size={15} /> Update usage
+                          </Button>
+                          <div className="mobile-appliance-actions">
+                            <EntryActions entry={appliance} onEdit={setDialog} />
+                          </div>
                         </div>
-                        <div>
-                          <strong>
-                            {energy && electricityRate > 0
-                              ? `$${(energy.kwh * electricityRate).toFixed(2)}`
-                              : "—"}
-                          </strong>
-                          <span>est. cost/mo</span>
-                        </div>
-                      </div>
-                      <p className="mobile-assumption">
-                        Rated power: {watts !== null ? `${watts} W` : "Not provided"} ·{" "}
-                        {assumption?.label ||
-                          (energy
-                            ? energySourceLabel(energy.source)
-                            : "Add a usage assumption to estimate energy")}
-                        {energy && applianceTotalKwh > 0
-                          ? ` · ${Math.round((energy.kwh / applianceTotalKwh) * 100)}% of total`
-                          : ""}
-                      </p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="mobile-checkin-button"
-                        onClick={() => setCheckin(appliance)}
-                      >
-                        <Clock3 size={15} /> Update usage
-                      </Button>
-                      <div className="mobile-appliance-actions">
-                        <EntryActions entry={appliance} onEdit={setDialog} />
-                      </div>
-                    </details>
+                      )}
+                    </ConsumerCard>
                   );
                 })}
                 {filtered.length === 0 && (
@@ -1194,7 +1231,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                               ?.name
                           : undefined) || a.fields["category"]?.trim();
                       return (
-                        <tr key={a.id}>
+                        <tr key={a.id} className="appliance-table-row">
                           <td>
                             {a.name}
                             {applianceType && (
@@ -1296,6 +1333,7 @@ export function BreakdownPage() {
   const [add, setAdd] = useState(false);
   const [editing, setEditing] = useState<WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
+  const reduce = useReducedMotion() ?? false;
   const appliances = state.entries.filter((e) => e.kind === "appliance");
   const rows = appliances
     .map((appliance) => ({ appliance, energy: applianceMonthlyKwh(appliance) }))
@@ -1309,6 +1347,7 @@ export function BreakdownPage() {
     () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
     [appliances],
   );
+  const pieMotion = chartPieAnimationProps(reduce);
   return (
     <AppShell mode="consumer" title="Energy Breakdown">
       <div className="page-content">
@@ -1357,7 +1396,7 @@ export function BreakdownPage() {
                 icon={Activity}
               />
             </div>
-            <section className="panel mb-7">
+            <ConsumerReveal as="section" className="breakdown-panel">
               <PanelTitle
                 title="Where your estimated kWh goes"
                 description="Monthly estimates · not measured consumption"
@@ -1372,17 +1411,20 @@ export function BreakdownPage() {
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
-                          data={rows.map((row) => ({
-                            name: row.appliance.name,
-                            kwh: row.energy.kwh,
-                          }))}
+                          data={rows
+                            .map((row) => ({
+                              name: row.appliance.name,
+                              kwh: row.energy.kwh,
+                            }))
+                            .filter((slice) => slice.kwh > 0)}
                           dataKey="kwh"
                           nameKey="name"
-                          innerRadius={52}
-                          outerRadius={72}
-                          paddingAngle={3}
+                          innerRadius={0}
+                          outerRadius={80}
+                          paddingAngle={0}
                           stroke="none"
-                          isAnimationActive={false}
+                          minAngle={1}
+                          {...pieMotion}
                         >
                           {rows.map((row) => (
                             <Cell
@@ -1404,7 +1446,7 @@ export function BreakdownPage() {
                         />
                       </PieChart>
                     </ResponsiveContainer>
-                    <div className="donut-center">
+                    <div className="pie-total">
                       <strong>{formatKwh(total)}</strong>
                       <span>kWh / month</span>
                     </div>
@@ -1415,7 +1457,7 @@ export function BreakdownPage() {
                       const color =
                         applianceColors.get(row.appliance.id) ?? APPLIANCE_COLOR_PALETTE[0];
                       return (
-                        <div key={row.appliance.id}>
+                        <ConsumerStaggerItem key={row.appliance.id} className="breakdown-row">
                           <div className="flex items-center justify-between gap-3 text-xs">
                             <span className="flex min-w-0 items-center gap-2">
                               <i
@@ -1424,14 +1466,15 @@ export function BreakdownPage() {
                               />
                               <span className="truncate">{row.appliance.name}</span>
                             </span>
-                            <span className="shrink-0 tabular-nums">
+                            <span className="shrink-0 tabular-nums font-medium">
                               {formatKwh(row.energy.kwh)} kWh · {Math.round(share)}%
                             </span>
                           </div>
                           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                            <div
-                              className="h-full rounded-full"
-                              style={{ width: `${Math.max(2, share)}%`, background: color }}
+                            <ConsumerProgress
+                              value={share}
+                              color={color}
+                              className="breakdown-progress"
                             />
                           </div>
                           <p className="mt-1 text-[10px] text-muted-foreground">
@@ -1440,15 +1483,15 @@ export function BreakdownPage() {
                               ? ` · ${usageComparisonLabel(row.appliance)}`
                               : ""}
                           </p>
-                        </div>
+                        </ConsumerStaggerItem>
                       );
                     })}
                   </div>
                 </div>
               )}
-            </section>
+            </ConsumerReveal>
             {missing.length > 0 && (
-              <section className="panel mb-7">
+              <ConsumerReveal as="section" className="breakdown-panel" delay={0.1}>
                 <PanelTitle
                   title="Estimate needed"
                   description="Add rated power first, then enter how often and how long you use the appliance."
@@ -1457,8 +1500,9 @@ export function BreakdownPage() {
                   {missing.map((appliance) => {
                     const watts = ratedWatts(appliance);
                     return (
-                      <div
+                      <ConsumerCard
                         key={appliance.id}
+                        interactive
                         className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <div className="min-w-0">
@@ -1479,11 +1523,11 @@ export function BreakdownPage() {
                           {watts !== null ? <Clock3 /> : <ScanLine />}
                           {watts !== null ? "Set usage" : "Add rated power"}
                         </Button>
-                      </div>
+                      </ConsumerCard>
                     );
                   })}
                 </div>
-              </section>
+              </ConsumerReveal>
             )}
           </>
         )}
@@ -1521,7 +1565,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [creatingGoal, setCreatingGoal] = useState(false);
-  const [openSuggestionId, setOpenSuggestionId] = useState<string | null>(null);
+  const reduce = useReducedMotion() ?? false;
   const appliances = useMemo(
     () =>
       state.entries.filter(
@@ -1613,6 +1657,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
     : suggestions;
   const total = totalMonthlyKwh(appliances);
   const missing = appliances.filter((appliance) => !hasUsableSavingsEstimate(appliance));
+  const areaMotion = chartAnimationProps(reduce);
 
   async function saveToGoals(suggestion: (typeof suggestions)[number]) {
     setSavingId(suggestion.id);
@@ -1644,81 +1689,64 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
         id={embedded ? "savings" : undefined}
         className={embedded ? "scroll-mt-6" : "page-content"}
       >
-        {mobileStandalone && landscape ? (
-          <>
-            <div className="app-insights-header">
-              <h1 className="app-insights-title">Insights</h1>
-              <Button onClick={() => setCreatingGoal(true)}>
-                <Plus /> New goal
-              </Button>
+        {mobileStandalone && <h1 className="mobile-page-title">Insights</h1>}
+        {mobileStandalone && (
+          <ConsumerReveal as="section" className="mobile-card mobile-history-card">
+            <div className="mobile-card-heading">
+              <div>
+                <h2>Usage history</h2>
+                <p>
+                  {estimateHistory.name
+                    ? `${estimateHistory.name} · saved monthly estimates`
+                    : "Saved monthly estimates"}
+                </p>
+              </div>
             </div>
-          </>
-        ) : (
-          <>
-            {mobileStandalone && <h1 className="mobile-page-title">Insights</h1>}
-            {mobileStandalone && (
-              <section className="mobile-card mobile-history-card">
-                <div className="mobile-card-heading">
-                  <div>
-                    <h2>Usage history</h2>
-                    <p>
-                      {estimateHistory.name
-                        ? `${estimateHistory.name} · saved monthly estimates`
-                        : "Saved monthly estimates"}
-                    </p>
-                  </div>
-                </div>
-                {estimateHistory.points.length > 1 ? (
-                  <div className="mobile-history-chart">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={estimateHistory.points}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#303039" />
-                        <XAxis dataKey="recordedAt" hide />
-                        <YAxis hide />
-                        <Tooltip
-                          labelFormatter={(value) => new Date(Number(value)).toLocaleDateString()}
-                          formatter={(value) => [
-                            `${formatKwh(Number(value))} kWh`,
-                            "Saved estimate",
-                          ]}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="kwh"
-                          stroke="#A78BFA"
-                          fill="#A78BFA"
-                          fillOpacity={0.18}
-                          isAnimationActive={false}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                ) : (
-                  <p className="mobile-empty-copy">
-                    {estimateHistory.points.length === 1
-                      ? "One saved estimate is available. Save another change to show a trend."
-                      : "No usage history yet. Saved estimates appear after appliance usage details change."}
-                  </p>
-                )}
-                <small>Historical estimates, not measured consumption.</small>
-              </section>
+            {estimateHistory.points.length > 1 ? (
+              <div className="mobile-history-chart">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={estimateHistory.points} {...areaMotion}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#303039" />
+                    <XAxis dataKey="recordedAt" hide />
+                    <YAxis hide />
+                    <Tooltip
+                      labelFormatter={(value) => new Date(Number(value)).toLocaleDateString()}
+                      formatter={(value) => [`${formatKwh(Number(value))} kWh`, "Saved estimate"]}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="kwh"
+                      stroke="#A78BFA"
+                      fill="#A78BFA"
+                      fillOpacity={0.18}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="mobile-empty-copy">
+                {estimateHistory.points.length === 1
+                  ? "One saved estimate is available. Save another change to show a trend."
+                  : "No usage history yet. Saved estimates appear after appliance usage details change."}
+              </p>
             )}
-            <PageHeading
-              title={mobileStandalone ? "Savings opportunities" : "Insights"}
-              description="Estimated ways to reduce electricity use and track the changes as goals."
-              action={
-                <Button onClick={() => setCreatingGoal(true)}>
-                  <Plus /> New goal
-                </Button>
-              }
-            />
-            <p className="mb-5 text-[10px] leading-5 text-muted-foreground">
-              Up to {MAX_AI_GOALS_PER_DAY} successful AI goal drafts per network per local day.
-              People sharing a network may share this limit; it is not account-based. Manual goal
-              creation is unlimited.
-            </p>
-          </>
+            <small>Historical estimates, not measured consumption.</small>
+          </ConsumerReveal>
         )}
+        <PageHeading
+          title={mobileStandalone ? "Savings opportunities" : "Insights"}
+          description="Estimated ways to reduce electricity use and track the changes as goals."
+          action={
+            <Button onClick={() => setCreatingGoal(true)}>
+              <Plus /> New goal
+            </Button>
+          }
+        />
+        <p className="mb-5 text-[10px] leading-5 text-muted-foreground">
+          Up to {MAX_AI_GOALS_PER_DAY} successful AI goal drafts per network per local day. People
+          sharing a network may share this limit; it is not account-based. Manual goal creation is
+          unlimited.
+        </p>
         {appliances.length === 0 ? (
           <EmptyState
             icon={Leaf}
@@ -1789,125 +1817,90 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                 }
               />
             ) : (
-              <div
-                className={mobileStandalone ? "app-suggestion-list" : "savings-grid"}
-              >
-                {rankedSuggestions.map((suggestion) => {
-                  const saved = savedIds.has(suggestion.id);
-                  if (mobileStandalone) {
-                    const open = openSuggestionId === suggestion.id;
+              <ConsumerReveal as="section" className="insights-grid">
+                <ConsumerStagger stagger={0.06}>
+                  {suggestions.map((suggestion, index) => {
+                    const saved = savedIds.has(suggestion.id);
                     return (
-                      <article className="app-suggestion" key={suggestion.id}>
-                        <div className="app-suggestion-top">
-                          <h3>{suggestion.title}</h3>
-                          <strong>{formatSavingsCost(suggestion.monthlyCostSaved)}/mo</strong>
+                      <ConsumerStaggerItem key={suggestion.id} className="saving-card">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="saving-icon">
+                            <Lightbulb size={18} />
+                          </div>
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <span className={suggestion.impact === "High" ? "badge good" : "badge"}>
+                              {suggestion.impact} impact
+                            </span>
+                            <span className={suggestion.effort === "Low" ? "badge good" : "badge"}>
+                              {suggestion.effort} effort
+                            </span>
+                          </div>
                         </div>
-                        <p className="app-suggestion-meta">
-                          {suggestion.applianceName} · {suggestion.impact} impact ·{" "}
-                          {suggestion.effort} effort
+                        <h3>{suggestion.title}</h3>
+                        <p>
+                          {suggestion.detail}
+                          <span className="mt-2 block text-[10px]">
+                            For {suggestion.applianceName} · {suggestion.confidence}
+                          </span>
                         </p>
-                        {open && (
-                          <div className="app-suggestion-details">
-                            <p>{suggestion.detail}</p>
-                            <p>{suggestion.rationale}</p>
+                        <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-[11px] leading-4 text-muted-foreground">
+                          {suggestion.rationale}
+                        </p>
+                        {mobileStandalone && (
+                          <details className="mobile-suggestion-details">
+                            <summary>Assumptions and calculation</summary>
                             <p>{suggestion.assumption}</p>
                             <p>
                               {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo × $
                               {suggestion.electricityRate.toFixed(3)}/kWh ={" "}
-                              {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
-                              {formatSavingsCost(suggestion.annualCostSaved)}/yr (
-                              {suggestion.confidence})
+                              {formatSavingsCost(suggestion.monthlyCostSaved)}/mo estimated.
                             </p>
-                          </div>
+                          </details>
                         )}
-                        <div className="app-suggestion-actions">
+                        <div className="saving-bottom flex-wrap items-start gap-4">
+                          <div className="min-w-0 flex-1">
+                            <span className="block text-xs font-medium">Estimated savings</span>
+                            <span className="mt-1 block text-sm font-medium tabular-nums">
+                              {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
+                              {formatSavingsCost(suggestion.annualCostSaved)}/yr
+                            </span>
+                            <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
+                              {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo · rate $
+                              {suggestion.electricityRate.toFixed(3)}/kWh (
+                              {suggestion.rateSource === "bill" ? "your bill" : "default estimate"})
+                            </span>
+                            <span className="mt-2 block text-[10px] leading-4 text-muted-foreground">
+                              {suggestion.assumption}
+                            </span>
+                          </div>
                           <Button
-                            variant="outline"
-                            aria-expanded={open}
-                            onClick={() => setOpenSuggestionId(open ? null : suggestion.id)}
-                          >
-                            {open ? "Hide details" : "Details"}
-                          </Button>
-                          <Button
+                            size="sm"
                             variant={saved ? "secondary" : "default"}
+                            className="shrink-0"
                             disabled={saved || savingId === suggestion.id}
                             onClick={() => void saveToGoals(suggestion)}
                           >
-                            {saved ? <Check /> : <Target />}
-                            {saved ? "Saved" : "Save to goals"}
+                            {saved ? (
+                              <>
+                                <Check />
+                                Saved
+                              </>
+                            ) : (
+                              <>
+                                <Target />
+                                Save to goals
+                              </>
+                            )}
                           </Button>
                         </div>
-                      </article>
+                      </ConsumerStaggerItem>
                     );
-                  }
-                  return (
-                    <article className="saving-card" key={suggestion.id}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="saving-icon">
-                          <Lightbulb size={18} />
-                        </div>
-                        <div className="flex flex-wrap justify-end gap-1.5">
-                          <span className={suggestion.impact === "High" ? "badge good" : "badge"}>
-                            {suggestion.impact} impact
-                          </span>
-                          <span className={suggestion.effort === "Low" ? "badge good" : "badge"}>
-                            {suggestion.effort} effort
-                          </span>
-                        </div>
-                      </div>
-                      <h3>{suggestion.title}</h3>
-                      <p>
-                        {suggestion.detail}
-                        <span className="mt-2 block text-[10px]">
-                          For {suggestion.applianceName} · {suggestion.confidence}
-                        </span>
-                      </p>
-                      <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-[11px] leading-4 text-muted-foreground">
-                        {suggestion.rationale}
-                      </p>
-                      <div className="saving-bottom flex-wrap items-start gap-4">
-                        <div className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium">Estimated savings</span>
-                          <span className="mt-1 block text-sm font-medium tabular-nums">
-                            {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
-                            {formatSavingsCost(suggestion.annualCostSaved)}/yr
-                          </span>
-                          <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
-                            {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo · rate $
-                            {suggestion.electricityRate.toFixed(3)}/kWh (
-                            {suggestion.rateSource === "bill" ? "your bill" : "default estimate"})
-                          </span>
-                          <span className="mt-2 block text-[10px] leading-4 text-muted-foreground">
-                            {suggestion.assumption}
-                          </span>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant={saved ? "secondary" : "default"}
-                          className="shrink-0"
-                          disabled={saved || savingId === suggestion.id}
-                          onClick={() => void saveToGoals(suggestion)}
-                        >
-                          {saved ? (
-                            <>
-                              <Check />
-                              Saved
-                            </>
-                          ) : (
-                            <>
-                              <Target />
-                              Save to goals
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                  })}
+                </ConsumerStagger>
+              </ConsumerReveal>
             )}
             {missing.length > 0 && (
-              <section className="panel mt-7">
+              <ConsumerReveal as="section" className="insights-panel" delay={0.1}>
                 <PanelTitle
                   title={
                     missing.some((appliance) => !ratedWatts(appliance))
@@ -1920,8 +1913,9 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                   {missing.map((appliance) => {
                     const watts = ratedWatts(appliance);
                     return (
-                      <div
+                      <ConsumerCard
                         key={appliance.id}
+                        interactive
                         className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <div className="min-w-0">
@@ -1942,11 +1936,11 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                           {watts !== null ? <Clock3 /> : <ScanLine />}
                           {watts !== null ? "Set usage" : "Add rated power"}
                         </Button>
-                      </div>
+                      </ConsumerCard>
                     );
                   })}
                 </div>
-              </section>
+              </ConsumerReveal>
             )}
           </>
         )}
@@ -2012,6 +2006,11 @@ function GoalCard({
           ? goal.fields["timeSavedPerMonth"]
           : undefined;
   const timeSavedPerMonth = goal.fields["timeSavedPerMonth"];
+  const progress =
+    Number.isFinite(monthlyKwh) && monthlyKwh > 0 && target
+      ? Math.min(100, Math.max(0, (monthlyKwh / Number(target)) * 100))
+      : 0;
+  const hasProgress = Number.isFinite(progress) && progress > 0 && target;
 
   async function toggleStatus() {
     setSaving(true);
@@ -2028,7 +2027,7 @@ function GoalCard({
   }
 
   return (
-    <article className={compact ? "rounded-lg border border-border p-4" : "panel"}>
+    <ConsumerCard interactive className={compact ? "goal-card-compact" : "goal-card"}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -2065,7 +2064,18 @@ function GoalCard({
         </div>
         <EntryActions entry={goal} onEdit={onEdit} />
       </div>
-      <dl className="mt-5 grid grid-cols-2 gap-5 md:grid-cols-4">
+      {hasProgress && (
+        <div className="mt-5 goal-progress">
+          <div className="flex items-center justify-between mb-2">
+            <dt className="text-[10px] text-muted-foreground">Progress toward target</dt>
+            <dd className="text-xs tabular-nums font-medium">
+              {Math.round(progress)}% of {target}%
+            </dd>
+          </div>
+          <ConsumerRing value={progress} size={56} stroke={5} color="var(--primary)" />
+        </div>
+      )}
+      <dl className={`${hasProgress ? "mt-5" : "mt-4"} grid grid-cols-2 gap-5 md:grid-cols-4`}>
         {Number.isFinite(monthlyKwh) && monthlyKwh > 0 && (
           <div>
             <dt className="text-[10px] text-muted-foreground">Estimated monthly savings</dt>
@@ -2128,7 +2138,7 @@ function GoalCard({
           </Button>
         </div>
       )}
-    </article>
+    </ConsumerCard>
   );
 }
 
@@ -2136,6 +2146,7 @@ export function GoalsPage({ embedded = false }: { embedded?: boolean }) {
   const mobileStandalone = useStandaloneMobileMode();
   const { state } = useWorkspace();
   const [dialog, setDialog] = useState<WorkspaceEntry | "new" | null>(null);
+  const reduce = useReducedMotion() ?? false;
   const goals = state.entries.filter((e) => e.kind === "goal");
   return (
     <AppShell mode="consumer" title="Goals" embedded={embedded}>
@@ -2177,11 +2188,11 @@ export function GoalsPage({ embedded = false }: { embedded?: boolean }) {
             }
           />
         ) : (
-          <div className="space-y-4">
+          <ConsumerStagger stagger={0.05}>
             {goals.map((goal) => (
               <GoalCard key={goal.id} goal={goal} onEdit={setDialog} />
             ))}
-          </div>
+          </ConsumerStagger>
         )}
       </div>
       {dialog && (
@@ -2198,6 +2209,8 @@ export function GoalsPage({ embedded = false }: { embedded?: boolean }) {
 export function HistoryPage() {
   const { state } = useWorkspace();
   const usage = state.entries.filter((e) => e.kind === "usage");
+  const reduce = useReducedMotion() ?? false;
+  const areaMotion = chartAnimationProps(reduce);
   return (
     <AppShell mode="consumer" title="Usage History">
       <div className="page-content">
@@ -2208,7 +2221,7 @@ export function HistoryPage() {
         <ApplianceUsageHistory />
         <ApplianceEstimateHistory />
         {usage.length > 0 && (
-          <section className="panel mb-7">
+          <ConsumerReveal as="section" className="history-panel">
             <PanelTitle title="Recorded consumption" description="Values entered by you · kWh" />
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height="100%">
@@ -2218,6 +2231,7 @@ export function HistoryPage() {
                     consumption: Number(e.fields["consumption"]),
                   }))}
                   margin={{ left: -10, right: 20 }}
+                  {...areaMotion}
                 >
                   <CartesianGrid stroke="var(--border)" vertical={false} />
                   <XAxis
@@ -2235,7 +2249,6 @@ export function HistoryPage() {
                   <Area
                     dataKey="consumption"
                     name="Consumption (kWh)"
-                    isAnimationActive={false}
                     stroke="var(--success)"
                     fill="var(--accent)"
                     strokeWidth={2}
@@ -2243,7 +2256,7 @@ export function HistoryPage() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </section>
+          </ConsumerReveal>
         )}
         <EntriesList
           kind="usage"

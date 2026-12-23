@@ -5136,6 +5136,7 @@ body:has(.mobile-consumer-shell) {
 }
 .consumer-desktop-shell .side-links {
   gap: 5px;
+  position: relative;
 }
 .consumer-desktop-shell .side-links a,
 .consumer-desktop-shell .desktop-settings {
@@ -5160,16 +5161,6 @@ body:has(.mobile-consumer-shell) {
 .consumer-desktop-shell .side-links a[data-status="active"] {
   background: #292039;
   color: #c4b5fd;
-}
-.consumer-desktop-shell .side-links a[data-status="active"]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 11px;
-  bottom: 11px;
-  width: 3px;
-  border-radius: 3px;
-  background: #a78bfa;
 }
 .consumer-desktop-shell .sidebar-bottom {
   padding-top: 12px;
@@ -5273,7 +5264,8 @@ body:has(.mobile-consumer-shell) {
   background: #c4b5fd;
 }
 .consumer-desktop-shell .page-content > .grid.lg\:grid-cols-3 {
-  grid-template-columns: minmax(0, 1.65fr) minmax(265px, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
 }
 @media (min-width: 1051px) {
   .consumer-desktop-shell .page-content > .grid.lg\:grid-cols-3 > section:first-child {
@@ -6609,5 +6601,501 @@ body:has(.mobile-consumer-shell) {
   }
   .engineering-map-dashboard .grid-view-tools {
     justify-content: flex-start;
+  }
+}
+/* ── Consumer workspace: premium desktop styling ──
+   Scoped to .consumer-desktop-shell so mobile (.mobile-consumer-shell)
+   and theme dialogs (.consumer-theme) are unaffected. ── */
+
+/* Layout + page heading */
+.consumer-desktop-shell .page-content {
+  display: grid;
+  gap: 26px;
+  padding: 24px clamp(16px, 4vw, 40px) 40px;
+  min-width: 0;
+}
+.consumer-desktop-shell .page-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.consumer-desktop-shell .page-heading h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #f5f5f7;
+  line-height: 1.2;
+}
+.consumer-desktop-shell .page-heading p {
+  font-size: 14px;
+  color: #a1a1aa;
+  line-height: 1.6;
+  max-width: 46ch;
+}
+
+/* KPI metric cards */
+.consumer-desktop-shell .metric {
+  background: #202027;
+  border: 1px solid #303039;
+  border-radius: 14px;
+  padding: 22px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+}
+.consumer-desktop-shell .metric-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a1a1aa;
+}
+.consumer-desktop-shell .metric-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #21172e;
+  color: #a78bfa;
+  flex-shrink: 0;
+}
+.consumer-desktop-shell .metric-value {
+  font-size: 32px;
+  font-weight: 700;
+  color: #f5f5f7;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.consumer-desktop-shell .metric-value small {
+  font-size: 14px;
+  font-weight: 500;
+  color: #a1a1aa;
+  margin-left: 3px;
+}
+.consumer-desktop-shell .metric-foot {
+  font-size: 11px;
+  color: #a1a1aa;
+  line-height: 1.5;
+  padding-top: 2px;
+  border-top: 1px solid #303039;
+  margin-top: 2px;
+}
+
+/* Detail panels */
+.consumer-desktop-shell .panel {
+  background: #17171d;
+  border: 1px solid #303039;
+  border-radius: 12px;
+  padding: 20px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.consumer-desktop-shell .panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.consumer-desktop-shell .panel-title h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f5f5f7;
+  letter-spacing: -0.01em;
+}
+.consumer-desktop-shell .panel-title p {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+/* Appliance cards inside panels (ConsumerCard renders motion.div with className) */
+.consumer-desktop-shell .panel > .divide-y,
+.consumer-desktop-shell .panel > .space-y-3 {
+  gap: 8px;
+}
+
+/* Overview charts — full pie (not donut) */
+.consumer-desktop-shell .overview-chart-wrap,
+.consumer-desktop-shell .chart-wrap,
+.consumer-desktop-shell .expanded-chart-wrap {
+  min-height: 300px;
+  position: relative;
+}
+.consumer-desktop-shell .donut-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  line-height: 1.1;
+  pointer-events: none;
+}
+.consumer-desktop-shell .donut-center strong {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  color: #f5f5f7;
+  letter-spacing: -0.02em;
+}
+.consumer-desktop-shell .donut-center span {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+.consumer-desktop-shell .pie-total {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+.consumer-desktop-shell .pie-total strong {
+  font-size: 22px;
+  font-weight: 700;
+  color: #f5f5f7;
+  letter-spacing: -0.02em;
+}
+.consumer-desktop-shell .pie-total span {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+/* Full pie chart legend — distinct category colors, no overlap */
+.consumer-desktop-shell .pie-total {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+.consumer-desktop-shell .pie-total strong {
+  font-size: 22px;
+  font-weight: 700;
+  color: #f5f5f7;
+  letter-spacing: -0.02em;
+}
+.consumer-desktop-shell .pie-total span {
+  font-size: 11px;
+  color: #a1a1aa;
+}
+.consumer-desktop-shell .pie-legend {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+  min-width: 0;
+}
+.consumer-desktop-shell .pie-legend > div {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.consumer-desktop-shell .pie-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.consumer-desktop-shell .pie-legend span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #a1a1aa;
+}
+.consumer-desktop-shell .pie-legend b {
+  color: #f5f5f7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Chart tooltip */
+.consumer-desktop-shell .gw-chart-tooltip {
+  background: #17171d;
+  border: 1px solid #303039;
+  color: #f5f5f7;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.consumer-desktop-shell .gw-chart-tooltip-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #a1a1aa;
+  margin-bottom: 8px;
+}
+.consumer-desktop-shell .gw-chart-tooltip-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.consumer-desktop-shell .gw-chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.consumer-desktop-shell .gw-chart-tooltip-row i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.consumer-desktop-shell .gw-chart-tooltip-row span {
+  font-size: 11px;
+  color: #a1a1aa;
+  flex: 1;
+}
+.consumer-desktop-shell .gw-chart-tooltip-row strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f5f5f7;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Insights */
+.consumer-desktop-shell .insights-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+.consumer-desktop-shell .insights-panel {
+  background: #17171d;
+  border: 1px solid #303039;
+  border-radius: 14px;
+  padding: 24px;
+  min-width: 0;
+}
+.consumer-desktop-shell .saving-card {
+  background: #17171d;
+  border: 1px solid #303039;
+  border-radius: 12px;
+  padding: 20px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.consumer-desktop-shell .saving-card:hover {
+  border-color: #a78bfa;
+  background: #1c1c24;
+}
+.consumer-desktop-shell .saving-card h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #f5f5f7;
+  letter-spacing: -0.01em;
+  margin-bottom: 6px;
+}
+.consumer-desktop-shell .saving-card p {
+  font-size: 13px;
+  color: #a1a1aa;
+  line-height: 1.6;
+}
+.consumer-desktop-shell .saving-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #21172e;
+  color: #a78bfa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Breakdown */
+.consumer-desktop-shell .breakdown-panel {
+  background: #17171d;
+  border: 1px solid #303039;
+  border-radius: 14px;
+  padding: 24px;
+  min-width: 0;
+}
+.consumer-desktop-shell .breakdown-row {
+  padding: 10px 0;
+  border-bottom: 1px solid #303039;
+}
+.consumer-desktop-shell .breakdown-row:last-child {
+  border-bottom: none;
+}
+.consumer-desktop-shell .breakdown-progress {
+  height: 6px;
+  background: #292930;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.consumer-desktop-shell .breakdown-progress > div {
+  height: 100%;
+  background: #a78bfa;
+  border-radius: 999px;
+}
+
+/* Goals */
+.consumer-desktop-shell .goal-card,
+.consumer-desktop-shell .goal-card-compact {
+  background: #17171d;
+  border: 1px solid #303039;
+  border-radius: 14px;
+  padding: 22px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+.consumer-desktop-shell .goal-card-compact {
+  padding: 18px;
+}
+.consumer-desktop-shell .goal-card:hover,
+.consumer-desktop-shell .goal-card-compact:hover {
+  border-color: #a78bfa;
+  background: #1c1c24;
+}
+.consumer-desktop-shell .goal-progress {
+  height: 8px;
+  background: #292930;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.consumer-desktop-shell .goal-progress > div {
+  height: 100%;
+  background: #a78bfa;
+  border-radius: 999px;
+}
+.consumer-desktop-shell .gw-ring {
+  color: #a78bfa;
+}
+
+/* Desktop navigation */
+.consumer-desktop-shell .consumer-website-header {
+  border-bottom: 1px solid #303039;
+  background: #15161b;
+}
+.consumer-desktop-shell .side-link-consumer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  color: #a1a1aa;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.consumer-desktop-shell .side-link-consumer:hover {
+  background: #202027;
+  color: #f5f5f7;
+}
+.consumer-desktop-shell .side-link-consumer svg {
+  flex-shrink: 0;
+}
+.consumer-desktop-shell .side-link-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: #a78bfa;
+  will-change: left, top, height;
+}
+.consumer-desktop-shell .side-links {
+  position: relative;
+}
+.consumer-desktop-shell .side-links > a {
+  position: relative;
+}
+.consumer-desktop-shell .desktop-settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  color: #a1a1aa;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.consumer-desktop-shell .desktop-settings:hover {
+  background: #202027;
+  color: #f5f5f7;
+}
+
+/* Buttons + table rows */
+.consumer-desktop-shell [data-slot="button"]:hover {
+  filter: brightness(1.06);
+}
+.consumer-desktop-shell .appliance-table-row:hover {
+  background: rgba(167, 139, 250, 0.05);
+}
+
+.consumer-desktop-shell .page-heading {
+  position: relative;
+}
+.consumer-desktop-shell .page-heading h1 {
+  color: #f5f5f7;
+}
+/* Card depth and hover lift */
+.consumer-desktop-shell .panel {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.consumer-desktop-shell .panel:hover {
+  border-color: #40404a;
+}
+.consumer-desktop-shell .metric {
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.consumer-desktop-shell .metric:hover {
+  border-color: #a78bfa;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.consumer-desktop-shell .metric-label svg {
+  flex-shrink: 0;
+  color: #a78bfa;
+}
+.consumer-desktop-shell .page-heading {
+  position: relative;
+}
+.consumer-desktop-shell .page-heading h1 {
+  color: #f5f5f7;
+}
+.consumer-desktop-shell .side-link-consumer.active,
+.consumer-desktop-shell .side-links a[class*="active"] {
+  background: #21172e;
+  color: #f5f5f7;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .consumer-desktop-shell .page-heading h1,
+  .consumer-desktop-shell .panel,
+  .consumer-desktop-shell .metric,
+  .consumer-desktop-shell .saving-card,
+  .consumer-desktop-shell .goal-card,
+  .consumer-desktop-shell .goal-card-compact {
+    animation: none !important;
+    transition: none !important;
+  }
+  .consumer-desktop-shell [data-slot="button"]:hover {
+    filter: none;
   }
 }
