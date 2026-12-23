@@ -521,6 +521,10 @@ body:has(.mobile-consumer-shell) {
   border-color: rgb(167 139 250 / 48%);
   background: rgb(167 139 250 / 8%);
 }
+.gw-closing-link--engineering:hover {
+  border-color: rgb(121 168 255 / 50%);
+  background: rgb(90 151 255 / 8%);
+}
 .gw-closing-link--consumer svg {
   color: var(--gw-violet);
 }
@@ -5773,6 +5777,9 @@ body:has(.mobile-consumer-shell) {
   min-height: 340px;
   padding: 32px 36px 30px;
   background: var(--gw-card-bg);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   transition: background-color 280ms ease;
 }
 .gw-workspace-card--engineering {
@@ -5781,6 +5788,8 @@ body:has(.mobile-consumer-shell) {
   --gw-card-bg-hover: #181d26;
 }
 .gw-workspace-card:hover {
+  transform: none;
+  box-shadow: none;
   background: var(--gw-card-bg-hover);
 }
 .gw-workspace-card:focus-visible {
