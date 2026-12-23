@@ -10,6 +10,17 @@ export const APPLIANCE_COLORS_STORAGE_KEY = "gridwise:appliance-colors:v1";
 
 export type ApplianceColorMap = Record<string, string>;
 
+export type ApplianceColorEntry = {
+  id: string;
+  fields: Record<string, string>;
+};
+
+const COLOR_PATTERN = /^(#[0-9a-f]{3,8}|(?:hsl|rgb)a?\([^()]+\))$/i;
+
+export function isValidApplianceColor(value: string | undefined): value is string {
+  return typeof value === "string" && COLOR_PATTERN.test(value.trim());
+}
+
 function extendedColor(index: number): string {
   const hue = (index * 137.508 + 24) % 360;
   return `hsl(${hue.toFixed(1)} 72% 62%)`;
@@ -50,6 +61,58 @@ export function allocateApplianceColors(
 
   // `active` documents the deliberate removal of deleted IDs from persisted assignments.
   return Object.fromEntries(Object.entries(assignments).filter(([id]) => active.has(id)));
+}
+
+
+export function resolveApplianceColors(
+  appliances: readonly ApplianceColorEntry[],
+  previous: ApplianceColorMap = {},
+): ApplianceColorMap {
+  const ids = [...new Set(appliances.map((a) => a.id))].sort();
+  const byId = new Map(appliances.map((a) => [a.id, a]));
+  const assignments: ApplianceColorMap = {};
+  const used = new Set<string>();
+
+  // Prefer valid synced fields["color"] first; resolve duplicates by leaving later ones unassigned.
+  for (const id of ids) {
+    const entry = byId.get(id);
+    const color = entry?.fields?.["color"];
+    if (isValidApplianceColor(color)) {
+      const trimmed = color.trim();
+      if (!used.has(trimmed)) {
+        assignments[id] = trimmed;
+        used.add(trimmed);
+      }
+    }
+  }
+
+  // Keep valid previous assignments for remaining appliances.
+  for (const id of ids) {
+    if (assignments[id]) continue;
+    const color = previous[id];
+    if (color && isValidApplianceColor(color) && !used.has(color.trim())) {
+      assignments[id] = color.trim();
+      used.add(color.trim());
+    }
+  }
+
+  // Allocate new colors for the rest.
+  for (const id of ids) {
+    if (assignments[id]) continue;
+    const available = APPLIANCE_COLOR_PALETTE.find((color) => !used.has(color));
+    let color: string | undefined = available;
+    if (!color) {
+      let index = 0;
+      do {
+        color = extendedColor(index++);
+      } while (used.has(color));
+    }
+    const assignedColor = color ?? extendedColor(ids.length + used.size);
+    assignments[id] = assignedColor;
+    used.add(assignedColor);
+  }
+
+  return Object.fromEntries(Object.entries(assignments).filter(([id]) => ids.includes(id)));
 }
 
 function readAssignments(storage: Pick<Storage, "getItem">): ApplianceColorMap {

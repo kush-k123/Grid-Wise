@@ -9,6 +9,11 @@ import {
   type Dispatch,
   type ReactNode,
 } from "react";
+import {
+  allocateApplianceColors,
+  isValidApplianceColor,
+  resolveApplianceColors,
+} from "@/data/appliance-colors";
 import { usageReducer, type UsageAction, type UsageState } from "@/data/appliance-usage";
 import {
   normalizeStoredApplianceFields,
@@ -269,6 +274,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             name: entry.name.trim(),
             fields: normalizeStoredApplianceFields(entry.fields),
           });
+          if (!previous && !isValidApplianceColor(candidate.fields?.["color"])) {
+            const existingAppliances = entriesRef.current
+              .filter((e) => e.kind === "appliance" && e.id !== candidate.id)
+              .map((e) => ({ id: e.id, fields: (e.fields ?? {}) as Record<string, string> }));
+            const colors = resolveApplianceColors([
+              ...existingAppliances,
+              { id: candidate.id, fields: candidate.fields ?? {} },
+            ]);
+            candidate.fields = { ...(candidate.fields ?? {}), color: colors[candidate.id]! };
+          }
           const saved = await saveMyAppliance({
             data: {
               id: UUID_PATTERN.test(candidate.id) ? candidate.id : createApplianceUuid(),
@@ -287,6 +302,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           name: entry.name.trim(),
           fields: normalizeStoredApplianceFields(entry.fields),
         });
+        if (!previous && !isValidApplianceColor(saved.fields?.["color"])) {
+          const existingAppliances = entries
+            .filter((e) => e.kind === "appliance" && e.id !== saved.id)
+            .map((e) => ({ id: e.id, fields: (e.fields ?? {}) as Record<string, string> }));
+          const colors = resolveApplianceColors([
+            ...existingAppliances,
+            { id: saved.id, fields: saved.fields ?? {} },
+          ]);
+          saved.fields = { ...(saved.fields ?? {}), color: colors[saved.id]! };
+        }
         const updated = previous
           ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
           : [...entries, saved];

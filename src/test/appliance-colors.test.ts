@@ -3,6 +3,7 @@ import {
   APPLIANCE_COLORS_STORAGE_KEY,
   allocateApplianceColors,
   getPersistentApplianceColors,
+  resolveApplianceColors,
 } from "@/data/appliance-colors";
 
 function memoryStorage() {
@@ -52,5 +53,31 @@ describe("appliance color assignments", () => {
     expect(reloaded).toEqual(cards);
     expect(pieChart).toEqual(cards);
     expect(JSON.parse(storage.getItem(APPLIANCE_COLORS_STORAGE_KEY) ?? "{}")).toEqual(cards);
+  });
+
+  it("prefers valid synced fields['color'] over previous assignments and resolves duplicates", () => {
+    const resolved = resolveApplianceColors(
+      [
+        { id: "b", fields: { color: "#123456" } },
+        { id: "a", fields: {} },
+        { id: "c", fields: { color: "#123456" } },
+        { id: "d", fields: { color: "not-a-color" } },
+      ],
+      { a: "#123456", d: "#FBBF24" },
+    );
+    expect(resolved["b"]).toBe("#123456");
+    expect(resolved["a"]).not.toBe("#123456");
+    expect(resolved["c"]).not.toBe("#123456");
+    expect(resolved["d"]).toBe("#FBBF24");
+    expect(new Set(Object.values(resolved)).size).toBe(4);
+  });
+
+  it("returns identical colors regardless of appliance order", () => {
+    const list = [
+      { id: "fridge", fields: { color: "#5EEAD4" } },
+      { id: "washer", fields: {} },
+      { id: "dryer", fields: {} },
+    ];
+    expect(resolveApplianceColors([...list].reverse())).toEqual(resolveApplianceColors(list));
   });
 });

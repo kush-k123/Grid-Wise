@@ -68,7 +68,7 @@ import {
   type SavingsSuggestion,
 } from "@/data/savings-suggestions";
 import { getSavingsSuggestions } from "@/lib/savings-suggestions.functions";
-import { APPLIANCE_COLOR_PALETTE, getPersistentApplianceColors } from "@/data/appliance-colors";
+import { APPLIANCE_COLOR_PALETTE, resolveApplianceColors } from "@/data/appliance-colors";
 import {
   ConsumerCard,
   ConsumerReveal,
@@ -164,8 +164,8 @@ function categoryColor(category: string): string {
   return categoryPalette[(hash >>> 0) % categoryPalette.length] ?? categoryPalette[0]!;
 }
 
-function applianceBreakdownColors(applianceIds: string[]): Map<string, string> {
-  return new Map(Object.entries(getPersistentApplianceColors(applianceIds)));
+function applianceBreakdownColors(appliances: readonly WorkspaceEntry[]): Map<string, string> {
+  return new Map(Object.entries(resolveApplianceColors(appliances)));
 }
 
 function sharePercent(value: number, total: number): number {
@@ -237,7 +237,7 @@ export function ConsumerOverview() {
   );
   const estimated = appliances.filter((appliance) => applianceMonthlyKwh(appliance) !== null);
   const overviewApplianceColors = useMemo(
-    () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
+    () => applianceBreakdownColors(appliances),
     [appliances],
   );
   const applianceSlices = estimated.map((appliance) => ({
@@ -1062,7 +1062,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const appliances = state.entries.filter((e) => e.kind === "appliance");
   const applianceColors = useMemo(
-    () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
+    () => applianceBreakdownColors(appliances),
     [appliances],
   );
   const applianceTotalKwh = totalMonthlyKwh(appliances);
@@ -1375,7 +1375,7 @@ export function BreakdownPage() {
   const missing = appliances.filter((appliance) => applianceMonthlyKwh(appliance) === null);
   const total = rows.reduce((sum, row) => sum + row.energy.kwh, 0);
   const applianceColors = useMemo(
-    () => applianceBreakdownColors(appliances.map((appliance) => appliance.id)),
+    () => applianceBreakdownColors(appliances),
     [appliances],
   );
   const pieMotion = chartPieAnimationProps(reduce);
