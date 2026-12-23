@@ -1045,7 +1045,17 @@ export function HomeEnergyPage() {
 export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
   const mobileStandalone = useStandaloneMobileMode();
   const landscape = useLandscape();
-  const { state, appliancesLoading, applianceSyncError, retryAppliances } = useWorkspace();
+  const { user } = useAuth();
+  const {
+    state,
+    appliancesLoading,
+    applianceSyncError,
+    retryAppliances,
+    guestApplianceCount,
+    importingGuestAppliances,
+    importGuestAppliances,
+    dismissGuestImport,
+  } = useWorkspace();
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<"new" | WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
@@ -1058,6 +1068,20 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
   const applianceTotalKwh = totalMonthlyKwh(appliances);
   const electricityRate = electricityRateDetails(state.entries).rate;
   const filtered = appliances.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()));
+  async function handleImportGuestAppliances() {
+    try {
+      const count = await importGuestAppliances();
+      toast.success(
+        count === 0
+          ? "Guest appliances were already in your account"
+          : `Imported ${count} guest appliance${count === 1 ? "" : "s"}`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not import guest appliances",
+      );
+    }
+  }
   return (
     <AppShell mode="consumer" title="My Appliances" embedded={embedded}>
       <div
@@ -1066,7 +1090,11 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
       >
         <PageHeading
           title="My appliances"
-          description="Keep track of the appliances in your home. Your inventory is saved in this browser."
+          description={
+            user
+              ? "Keep track of the appliances in your home. Your inventory is synced to your account."
+              : "Keep track of the appliances in your home. Your inventory is saved in this browser."
+          }
           action={
             !mobileStandalone || appliances.length > 0 ? (
               <Button onClick={() => setDialog("new")} disabled={appliancesLoading}>
@@ -1076,6 +1104,32 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
             ) : undefined
           }
         />
+        {user && guestApplianceCount > 0 && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-4">
+            <p className="text-sm">
+              {guestApplianceCount} guest appliance{guestApplianceCount === 1 ? "" : "s"} found on
+              this browser. Import once to sync {guestApplianceCount === 1 ? "it" : "them"} to your
+              account.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={importingGuestAppliances}
+                onClick={handleImportGuestAppliances}
+              >
+                {importingGuestAppliances ? "Importing…" : "Import to account"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={importingGuestAppliances}
+                onClick={dismissGuestImport}
+              >
+                Not now
+              </Button>
+            </div>
+          </div>
+        )}
         {applianceSyncError && (
           <div
             role="alert"
@@ -1091,13 +1145,21 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
           <EmptyState
             icon={ScanLine}
             title="Loading your appliances"
-            description="Retrieving the inventory saved in this browser."
+            description={
+              user
+                ? "Retrieving the inventory synced to your account."
+                : "Retrieving the inventory saved in this browser."
+            }
           />
         ) : appliances.length === 0 ? (
           <EmptyState
             icon={ScanLine}
             title="No appliances yet"
-            description="Add an appliance with its name and any details you have. It will remain available in this browser."
+            description={
+              user
+                ? "Add an appliance with its name and any details you have. It will sync across your devices."
+                : "Add an appliance with its name and any details you have. It will remain available in this browser."
+            }
             action={
               <Button onClick={() => setDialog("new")}>
                 <Plus />

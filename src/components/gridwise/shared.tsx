@@ -409,7 +409,7 @@ export function AppShell({
                 {dialog === "profile"
                   ? engineer
                     ? "Your grid workspace"
-                    : "Manage your display name and local appliance workspace."
+                    : "Manage your account, display name, and appliance workspace."
                   : "No notifications yet"}
               </DialogDescription>
             </DialogHeader>
