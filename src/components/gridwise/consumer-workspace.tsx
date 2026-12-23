@@ -1209,105 +1209,73 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
                 )}
               </div>
             ) : (
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>APPLIANCE</th>
-                      <th>RATED POWER</th>
-                      <th>MONTHLY USAGE</th>
-                      <th>ROOM</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((a) => {
-                      const watts = ratedWatts(a);
-                      const energy = applianceMonthlyKwh(a);
-                      const assumption = operatingAssumption(a);
-                      const comparisonLabel = usageComparisonLabel(a);
-                      const applianceType =
-                        (a.fields["presetId"]
-                          ? getAppliancePreset(a.fields["category"] ?? "", a.fields["presetId"])
-                              ?.name
-                          : undefined) || a.fields["category"]?.trim();
-                      return (
-                        <tr key={a.id} className="appliance-table-row">
-                          <td>
-                            {a.name}
-                            {applianceType && (
-                              <small className="block text-muted-foreground mt-1">
-                                {applianceType}
-                              </small>
+              <div className="app-appliance-list">
+                {filtered.map((appliance) => {
+                  const energy = applianceMonthlyKwh(appliance);
+                  const watts = ratedWatts(appliance);
+                  const color = applianceColors.get(appliance.id) ?? APPLIANCE_COLOR_PALETTE[0];
+                  return (
+                    <details
+                      className="app-appliance-card"
+                      key={appliance.id}
+                      open={appliances.indexOf(appliance) === 0}
+                    >
+                      <summary className="app-appliance-summary">
+                        <i
+                          style={{ background: color }}
+                          className="app-color-bar"
+                          aria-hidden="true"
+                        />
+                        <div className="app-appliance-summary-copy min-w-0">
+                          <h2 className="text-sm font-medium">{appliance.name}</h2>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {capitalize(
+                              appliance.fields["category"]?.trim() ||
+                                applianceRoom(appliance.fields) ||
+                                "Appliance",
                             )}
-                          </td>
-                          <td>
-                            {watts !== null ? (
-                              <>
-                                {watts} W
-                                <small className="block text-muted-foreground mt-1">
-                                  {ratedPowerSourceLabel(applianceRatedPowerSource(a.fields))}
-                                </small>
-                              </>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td>
-                            {energy ? (
-                              <>
-                                {formatKwh(energy.kwh)} kWh
-                                {electricityRate > 0 && (
-                                  <small className="block text-muted-foreground mt-1">
-                                    Est. ${(energy.kwh * electricityRate).toFixed(2)}/mo
-                                    {applianceTotalKwh > 0
-                                      ? ` · ${Math.round((energy.kwh / applianceTotalKwh) * 100)}% of total`
-                                      : ""}
-                                  </small>
-                                )}
-                                <small className="block text-muted-foreground mt-1">
-                                  {energySourceLabel(energy.source)}
-                                </small>
-                                {assumption &&
-                                  (assumption.source !== "rated" ||
-                                    assumption.averageWatts !== assumption.ratedWatts) && (
-                                    <small className="block text-muted-foreground mt-1">
-                                      {Math.round(assumption.averageWatts * 10) / 10} W est. avg ·{" "}
-                                      {assumption.label}
-                                    </small>
-                                  )}
-                                {comparisonLabel && (
-                                  <small className="block text-muted-foreground mt-1">
-                                    {comparisonLabel}
-                                  </small>
-                                )}
-                              </>
-                            ) : (
-                              <span className="text-muted-foreground">Not set</span>
-                            )}
-                          </td>
-                          <td>{applianceRoom(a.fields) || "—"}</td>
-                          <td>
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                aria-label={`Set usage for ${a.name}`}
-                                title="Set usage"
-                                onClick={() => setCheckin(a)}
-                              >
-                                <Clock3 size={14} />
-                              </Button>
-                              <EntryActions entry={a} onEdit={setDialog} />
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          </p>
+                        </div>
+                        <div className="app-appliance-summary-stats">
+                          <span className="block text-sm tabular-nums">
+                            {energy ? formatKwh(energy.kwh) : "—"} kWh
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {energy && electricityRate > 0
+                              ? `$${(energy.kwh * electricityRate).toFixed(2)}/mo`
+                              : "—"}
+                          </span>
+                        </div>
+                        <EntryActions entry={appliance} onEdit={setDialog} />
+                        <ChevronDown size={17} className="app-expand-icon" />
+                      </summary>
+                      <div className="app-appliance-expansion">
+                        <div className="app-expansion-item">
+                          <span className="text-muted-foreground">Rated power:</span>
+                          <span>{watts !== null ? `${watts} W` : "Not provided"}</span>
+                        </div>
+                        {energy && applianceTotalKwh > 0 && (
+                          <div className="app-expansion-item">
+                            <span className="text-muted-foreground">Share of total:</span>
+                            <span className="tabular-nums">
+                              {Math.round((energy.kwh / applianceTotalKwh) * 100)}%
+                            </span>
+                          </div>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="app-update-button"
+                          onClick={() => setCheckin(appliance)}
+                        >
+                          <Clock3 size={15} /> Update usage
+                        </Button>
+                      </div>
+                    </details>
+                  );
+                })}
                 {filtered.length === 0 && (
-                  <p className="text-center text-muted-foreground py-10">No matching appliances.</p>
+                  <p className="pt-3 text-xs text-muted-foreground">No matching appliances.</p>
                 )}
               </div>
             )}
