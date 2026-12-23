@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { LoaderCircle, MapPin, Search, X } from "lucide-react";
+import { LoaderCircle, MapPin, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -25,7 +25,6 @@ export function CitySearch() {
   const [radius, setRadius] = useState("600");
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
-  const [expanded, setExpanded] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy("search");
@@ -53,15 +52,18 @@ export function CitySearch() {
         },
       });
       setDataset(data);
-      setExpanded(false);
       setLatitude(String(data.center.lat));
       setLongitude(String(data.center.lon));
       setResults([]);
       setSearched(false);
       if (!data.features.length)
         setError("No mapped geometry was returned. Try a smaller area or another location.");
-    } catch {
-      setError("City data couldn’t be loaded. Try a smaller area.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "City data couldn’t be loaded. Try a smaller area.",
+      );
     } finally {
       setBusy(null);
     }
@@ -75,35 +77,8 @@ export function CitySearch() {
             ? `${activeCity.name}, ${activeCity.region || activeCity.country}`
             : "Find a city"}
         </h2>
-        {(dataset || city) && (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setExpanded((value) => !value)}
-              disabled={busy !== null}
-            >
-              {expanded ? "Cancel" : "Change city"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Clear city"
-              aria-label="Clear city"
-              disabled={busy !== null}
-              onClick={() => {
-                setDataset(null);
-                setError("");
-                setExpanded(false);
-                setResults([]);
-                setSearched(false);
-              }}
-            >
-              <X />
-            </Button>
-          </div>
-        )}
       </div>
-      {(!dataset || expanded) && (
+      {(
         <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
           <input
             aria-label="Search city"
@@ -172,7 +147,7 @@ export function CitySearch() {
           ))}
         </div>
       )}
-      {dataset && !expanded && (
+      {dataset && (
         <details className="mt-4">
           <summary className="cursor-pointer text-xs text-muted-foreground">
             Neighborhood location

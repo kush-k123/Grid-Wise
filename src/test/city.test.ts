@@ -48,6 +48,30 @@ describe("Geographic city views", () => {
       expect(Math.abs(y)).toBeLessThanOrEqual(600.01);
     }
   });
+  it("clips a concave multipart footprint under its stable OSM id", () => {
+    const [building] = parseOsm([
+      {
+        type: "way",
+        id: 71,
+        tags: { building: "commercial" },
+        // Two lobes are joined south of the clip box, so clipping yields two parts.
+        geometry: [
+          { lat: 29.998, lon: -97.002 },
+          { lat: 29.998, lon: -96.998 },
+          { lat: 30.002, lon: -96.998 },
+          { lat: 30.002, lon: -97.001 },
+          { lat: 29.9995, lon: -97.001 },
+          { lat: 29.9995, lon: -96.999 },
+          { lat: 30.002, lon: -96.999 },
+          { lat: 30.002, lon: -97.002 },
+          { lat: 29.998, lon: -97.002 },
+        ],
+      },
+    ]);
+    const clipped = clipFeatures(building ? [building] : [], { lat: 30, lon: -97 }, 100);
+    expect(clipped.length).toBeGreaterThan(0);
+    expect(clipped.every((feature) => feature.id === "way/71")).toBe(true);
+  });
   it("uses the same geographic projection for both diagrams", () => {
     expect(projectPoint({ lat: 30, lon: -97 }, { lat: 30, lon: -97 })).toEqual([0, -0]);
     const [east, north] = projectPoint({ lat: 30.001, lon: -96.999 }, { lat: 30, lon: -97 });

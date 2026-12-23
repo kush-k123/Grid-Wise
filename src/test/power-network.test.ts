@@ -88,6 +88,35 @@ describe("Mapped electricity provider context", () => {
         .map((home) => home.id),
     );
   });
+  it("keeps a bounded useful sample when a larger area has only one recognized home", () => {
+    const buildings = [
+      { ...asset({ building: "house" }, "building"), id: "way/home", points: [{ lat: 30, lon: -97 }] },
+      ...Array.from({ length: 30 }, (_, i) => ({
+        ...asset({ building: "commercial" }, "building"),
+        id: `way/other-${i}`,
+        points: [{ lat: 30 + i * 0.0001, lon: -97 }],
+      })),
+    ];
+    const flow = illustrativeFlow(providerData(buildings), "illustrative");
+    expect(flow.homes).toHaveLength(1);
+    expect(flow.mappedBuildings).toBe(31);
+    expect(flow.paths).toHaveLength(31);
+    expect(flow.paths[0]?.id).toBe("way/home");
+  });
+  it("deduplicates clipped fragments by stable OSM identity and respects the cap", () => {
+    const buildings = [
+      ...Array.from({ length: 200 }, (_, i) => ({
+        ...asset({ building: i < 80 ? "house" : "yes" }, "building"),
+        id: `way/${i}`,
+        points: [{ lat: 30 + i * 0.00001, lon: -97 }],
+      })),
+      { ...asset({ building: "yes" }, "building"), id: "way/0#1" },
+    ];
+    const flow = illustrativeFlow(providerData(buildings), "illustrative");
+    expect(flow.mappedBuildings).toBe(200);
+    expect(flow.paths).toHaveLength(160);
+    expect(new Set(flow.paths.map((path) => path.id)).size).toBe(160);
+  });
   it("uses the midpoint of an open mapped line as the source", () => {
     const generator = {
       ...asset({ power: "generator" }),

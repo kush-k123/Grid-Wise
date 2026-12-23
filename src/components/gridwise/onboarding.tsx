@@ -68,9 +68,12 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     if (boundedStep === step || (mobileStandalone && transitionLock.current)) return;
     if (mobileStandalone) {
       transitionLock.current = true;
-      window.setTimeout(() => {
-        transitionLock.current = false;
-      }, reduceMotion ? 0 : 260);
+      window.setTimeout(
+        () => {
+          transitionLock.current = false;
+        },
+        reduceMotion ? 0 : 260,
+      );
     }
     setDirection(boundedStep > step ? 1 : -1);
     setStep(boundedStep);
@@ -109,131 +112,151 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         }}
       >
         <div
+          className="onboarding-mobile-inner"
           style={{
-            display: "flex",
-            flexDirection: "column",
-            flex: "1 1 0%",
-            minHeight: 0,
             transform: adding && !closingDialog ? "translateX(-100%)" : "translateX(0)",
             transition: reduceMotion ? "none" : "transform 250ms cubic-bezier(0.22, 1, 0.36, 1)",
           }}
           inert={adding || undefined}
         >
-        <header className="onboarding-mobile-header">
-          {step === 0 ? (
-            <strong>GridWise</strong>
-          ) : (
-            <button type="button" disabled={savingName} onClick={() => goToStep(step - 1)}>
-              {step === 3 ? "Cancel" : "Back"}
-            </button>
-          )}
-          {step < 3 && <button type="button" disabled={savingName} onClick={finish}>Skip</button>}
-          {step < 3 && (
-            <div
-              className="onboarding-progress"
-              role="progressbar"
-              aria-label="Onboarding progress"
-              aria-valuemin={1}
-              aria-valuemax={4}
-              aria-valuenow={step + 1}
-            >
-              {steps.map((label, i) => (
-                <span key={label} className={i <= step ? "complete" : ""} />
-              ))}
-            </div>
-          )}
-        </header>
-        <div style={{ position: "relative", flex: "1 1 0%", minHeight: 0, overflow: "hidden" }}>
-          <AnimatePresence initial={false} custom={direction} mode="sync">
-            <motion.section
-              key={step}
-              custom={direction}
-              variants={slideVariants}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={{ duration: reduceMotion ? 0 : 0.25, ease: [0.22, 1, 0.36, 1] }}
-              style={{ position: "absolute", inset: 0, overflowY: "auto", overscrollBehavior: "contain", willChange: "transform" }}
-              aria-label={steps[step]}
-            >
-              <div className="onboarding-mobile-content" style={{ minHeight: "100%", boxSizing: "border-box" }}>
-                {step < 3 ? (
-                  <>
-                    <div className="onboarding-icon">
-                      <Icon size={24} />
-                    </div>
-                    <h1 id="onboarding-title">
-                      {step === 0
-                        ? "Know what your home uses."
-                        : step === 1
-                          ? "What should we call you?"
-                          : "Add your first appliance."}
-                    </h1>
-                    <p>
-                      {step === 0
-                        ? "See your energy, its estimated cost, and what you can do next."
-                        : step === 1
-                          ? "Optional. It stays on this device."
-                          : "Scan its rating label, or type the details yourself."}
-                    </p>
-                    {step === 1 && (
-                      <label className="onboarding-field">
-                        Your name
-                        <input
-                          type="text"
-                          autoComplete="given-name"
-                          style={{ fontSize: "16px" }}
-                          value={name}
-                          maxLength={80}
-                          onChange={(event) => setName(event.target.value)}
-                          placeholder="Alex"
-                        />
-                      </label>
-                    )}
-                    {step === 2 && (
-                      <Button
-                        variant="outline"
-                        className="onboarding-manual"
-                        onClick={() => {
-                          setScanMode(false);
-                          setAdding(true);
-                        }}
-                      >
-                        Enter manually
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <small>Three quick details</small>
-                    <h1 id="onboarding-title">You’re all set.</h1>
-                    <p>Your estimate gets better as you add appliances and how often you use them.</p>
-                  </>
-                )}
+          <header className="onboarding-mobile-header">
+            {step === 0 ? (
+              <strong>GridWise</strong>
+            ) : (
+              <button type="button" disabled={savingName} onClick={() => goToStep(step - 1)}>
+                {step === 3 ? "Cancel" : "Back"}
+              </button>
+            )}
+            {step < 3 && (
+              <button type="button" disabled={savingName} onClick={finish}>
+                Skip
+              </button>
+            )}
+            {step < 3 && (
+              <div
+                className="onboarding-progress"
+                role="progressbar"
+                aria-label="Onboarding progress"
+                aria-valuemin={1}
+                aria-valuemax={4}
+                aria-valuenow={step + 1}
+              >
+                {steps.map((label, i) => (
+                  <span key={label} className={i <= step ? "complete" : ""} />
+                ))}
               </div>
-            </motion.section>
-          </AnimatePresence>
-        </div>
-        <footer className="onboarding-mobile-footer">
-          <Button
-            type="button"
-            disabled={savingName}
-            onClick={() => {
-              if (step === 2) {
-                setScanMode(true);
-                setAdding(true);
-              } else void next();
+            )}
+          </header>
+          <div
+            className="onboarding-mobile-scroll-wrap"
+            style={{
+              position: "relative",
+              flex: "1 1 0%",
+              minHeight: 0,
+              overflow: "hidden",
             }}
           >
-            {step === 0
-              ? "Get started"
-              : step === 1
-                ? "Continue"
-                : step === 2
-                  ? "Scan a label"
-                  : "Go to GridWise"}
-          </Button>
-        </footer>
+            <AnimatePresence initial={false} custom={direction} mode="sync">
+              <motion.section
+                key={step}
+                custom={direction}
+                variants={slideVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: reduceMotion ? 0 : 0.25, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  overflowY: "auto",
+                  overscrollBehavior: "contain",
+                  willChange: "transform",
+                }}
+                aria-label={steps[step]}
+              >
+                <div
+                  className="onboarding-mobile-content"
+                  style={{ minHeight: "100%", boxSizing: "border-box" }}
+                >
+                  {step < 3 ? (
+                    <>
+                      <div className="onboarding-icon">
+                        <Icon size={24} />
+                      </div>
+                      <h1 id="onboarding-title">
+                        {step === 0
+                          ? "Know what your home uses."
+                          : step === 1
+                            ? "What should we call you?"
+                            : "Add your first appliance."}
+                      </h1>
+                      <p>
+                        {step === 0
+                          ? "See your energy, its estimated cost, and what you can do next."
+                          : step === 1
+                            ? "Optional. It stays on this device."
+                            : "Scan its rating label, or type the details yourself."}
+                      </p>
+                      {step === 1 && (
+                        <label className="onboarding-field">
+                          Your name
+                          <input
+                            type="text"
+                            autoComplete="given-name"
+                            style={{ fontSize: "16px" }}
+                            value={name}
+                            maxLength={80}
+                            onChange={(event) => setName(event.target.value)}
+                            placeholder="Alex"
+                          />
+                        </label>
+                      )}
+                      {step === 2 && (
+                        <Button
+                          variant="outline"
+                          className="onboarding-manual"
+                          onClick={() => {
+                            setScanMode(false);
+                            setAdding(true);
+                          }}
+                        >
+                          Enter manually
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <small>Three quick details</small>
+                      <h1 id="onboarding-title">You’re all set.</h1>
+                      <p>
+                        Your estimate gets better as you add appliances and how often you use them.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </motion.section>
+            </AnimatePresence>
+          </div>
+          <footer className="onboarding-mobile-footer">
+            <Button
+              type="button"
+              disabled={savingName}
+              onClick={() => {
+                if (step === 2) {
+                  setScanMode(true);
+                  setAdding(true);
+                } else void next();
+              }}
+            >
+              {step === 0
+                ? "Get started"
+                : step === 1
+                  ? "Continue"
+                  : step === 2
+                    ? "Scan a label"
+                    : "Go to GridWise"}
+            </Button>
+          </footer>
         </div>
         <style>{`
           @keyframes gridwise-onboarding-dialog-in {
@@ -398,7 +421,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             variant="outline"
             className="min-h-11"
             disabled={step === 0}
-              onClick={() => goToStep(step - 1)}
+            onClick={() => goToStep(step - 1)}
           >
             <ArrowLeft size={16} /> Back
           </Button>

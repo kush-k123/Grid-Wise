@@ -67,7 +67,7 @@ export function checkGridSelection({
     checks.push({
       name: "Mapped destinations",
       status: flow.paths.length ? "pass" : "fail",
-      detail: `${flow.paths.length} ${flow.homes.length ? "residential" : "unknown-use building"} footprints available for the illustration.`,
+      detail: `${flow.mappedBuildings} mapped building footprints; ${flow.paths.length} selected as illustrative destinations. Residential tags are preferred, then other buildings fill the bounded sample.`,
     });
     const finite =
       flow.source.every(Number.isFinite) &&

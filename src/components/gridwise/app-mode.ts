@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type DisplayMode = { app: boolean; mobile: boolean } | null;
 let cachedMode: DisplayMode = null;
@@ -64,4 +64,21 @@ export function useAppMode() {
 /** Installed app in a narrow viewport, or null until the browser snapshot is available. */
 export function useStandaloneMobileMode() {
   return useDisplayMode()?.mobile ?? null;
+}
+
+/** True when the installed app viewport is landscape. Safe on the server. */
+export function useLandscape() {
+  const [landscape, setLandscape] = useState<boolean | undefined>(undefined);
+
+  useEffect(() => {
+    const mql = window.matchMedia?.("(orientation: landscape)");
+    const onChange = () => setLandscape(!!mql?.matches);
+    onChange();
+    mql?.addEventListener?.("change", onChange);
+    return () => {
+      mql?.removeEventListener?.("change", onChange);
+    };
+  }, []);
+
+  return !!landscape;
 }

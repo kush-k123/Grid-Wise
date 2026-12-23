@@ -36,6 +36,18 @@ export type CityDataset = {
   sources: { name: string; url: string; status: "loaded" | "unavailable"; detail: string }[];
   loadedAt: string;
   osmTimestamp: string;
+  mapLoad?: {
+    bbox: string;
+    status: number;
+    responseBytes: number;
+    responseMs: number;
+    elementsByType: Record<string, number>;
+    featuresBeforeClip: Record<string, number>;
+    featuresAfterClip: Record<string, number>;
+    simplified: boolean;
+    pointsBeforeSimplify: number;
+    pointsAfterSimplify: number;
+  };
 };
 export type OsmElement = {
   type: string;
@@ -214,11 +226,13 @@ export function clipFeatures(
         : bboxClip(lineString(coordinates), bounds).geometry;
       let parts: number[][][] = [];
       if (geometry.type === "Polygon") parts = geometry.coordinates.slice(0, 1);
+      else if (geometry.type === "MultiPolygon")
+        parts = geometry.coordinates.map((coordinates) => coordinates[0] ?? []);
       else if (geometry.type === "MultiLineString") parts = geometry.coordinates;
       else if (geometry.type === "LineString") parts = [geometry.coordinates];
-      return parts.flatMap((part, i) => {
+      return parts.flatMap((part) => {
         const points = part.map((p) => ({ lon: p[0] ?? 0, lat: p[1] ?? 0 }));
-        return points.length > 1 ? [{ ...f, id: i ? `${f.id}#${i}` : f.id, points }] : [];
+        return points.length > 1 ? [{ ...f, points }] : [];
       });
     } catch {
       return [];
