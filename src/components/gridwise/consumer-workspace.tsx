@@ -820,7 +820,7 @@ export function ConsumerOverview() {
                 description={`${appliances.length} in your home`}
                 action={
                   <Button asChild size="sm" variant="outline">
-                    <Link to="/consumer/home-energy" hash="appliances">
+                    <Link to="/consumer/appliances">
                       View all
                     </Link>
                   </Button>
@@ -953,7 +953,7 @@ export function ConsumerOverview() {
                 description="Progress on your saved goals"
                 action={
                   <Button asChild size="sm" variant="outline">
-                    <Link to="/consumer/home-energy" hash="goals">
+                    <Link to="/consumer/goals">
                       See all
                     </Link>
                   </Button>
