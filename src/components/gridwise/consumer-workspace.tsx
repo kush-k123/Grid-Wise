@@ -51,7 +51,6 @@ import { operatingAssumption } from "@/data/appliance-assumptions";
 import {
   compareApplianceUsage,
   MAX_USAGE_HISTORY_CHARS,
-  parseUsageHistory,
 } from "@/data/appliance-usage-history";
 import {
   applianceMonthlyKwh,
@@ -79,7 +78,6 @@ import {
   AnimatedNumber,
   AnimatedValueString,
   ConsumerProgress,
-  ConsumerRing,
   useConsumerMotion,
   consumerExpandTransition,
 } from "./consumer-motion";
@@ -1561,14 +1559,12 @@ export function BreakdownPage() {
 
 export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   const mobileStandalone = useStandaloneMobileMode();
-  const landscape = useLandscape();
   const { state, saveEntry } = useWorkspace();
   const [add, setAdd] = useState(false);
   const [editing, setEditing] = useState<WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [creatingGoal, setCreatingGoal] = useState(false);
-  const reduce = useReducedMotion() ?? false;
   const appliances = useMemo(
     () =>
       state.entries.filter(
@@ -1581,17 +1577,6 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
     [appliances],
   );
   const goals = state.entries.filter((e) => e.kind === "goal");
-  const estimateHistory = useMemo(() => {
-    const candidates = appliances.map((appliance) => ({
-      name: appliance.name,
-      points: parseUsageHistory(appliance.fields["usageHistory"])
-        .filter((item): item is typeof item & { kwh: number } => item.kwh !== null)
-        .map((item) => ({ recordedAt: item.recordedAt, kwh: item.kwh })),
-    }));
-    return (
-      candidates.sort((a, b) => b.points.length - a.points.length)[0] ?? { name: "", points: [] }
-    );
-  }, [appliances]);
   const savedIds = new Set(
     goals.map((goal) => goal.fields["suggestionId"]).filter((id): id is string => Boolean(id)),
   );
@@ -1660,7 +1645,6 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
     : suggestions;
   const total = totalMonthlyKwh(appliances);
   const missing = appliances.filter((appliance) => !hasUsableSavingsEstimate(appliance));
-  const areaMotion = chartAnimationProps(reduce);
 
   async function saveToGoals(suggestion: (typeof suggestions)[number]) {
     setSavingId(suggestion.id);
@@ -1670,7 +1654,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
           ? crypto.randomUUID()
           : `goal-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       await saveEntry(goalEntryFromSuggestion(suggestion, total, goalId));
-      toast.success("Saved to your goals");
+      toast.success("Saved to your goals", { duration: 10000 });
     } catch (error) {
       console.error("Could not save savings goal", {
         errorName: error instanceof Error ? error.name : "UnknownError",
@@ -1692,7 +1676,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
         id={embedded ? "savings" : undefined}
         className={embedded ? "scroll-mt-6" : "page-content"}
       >
-        {mobileStandalone && landscape ? (
+        {mobileStandalone ? (
           <div className="app-insights-header">
             <h1 className="app-insights-title">Insights</h1>
             <Button onClick={() => setCreatingGoal(true)}>
@@ -1701,55 +1685,8 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
           </div>
         ) : (
           <>
-            {mobileStandalone && <h1 className="mobile-page-title">Insights</h1>}
-            {mobileStandalone && (
-              <ConsumerReveal as="section" className="mobile-card mobile-history-card">
-                <div className="mobile-card-heading">
-                  <div>
-                    <h2>Usage history</h2>
-                    <p>
-                      {estimateHistory.name
-                        ? `${estimateHistory.name} · saved monthly estimates`
-                        : "Saved monthly estimates"}
-                    </p>
-                  </div>
-                </div>
-                {estimateHistory.points.length > 1 ? (
-                  <div className="mobile-history-chart">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={estimateHistory.points} {...areaMotion}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#303039" />
-                        <XAxis dataKey="recordedAt" hide />
-                        <YAxis hide />
-                        <Tooltip
-                          labelFormatter={(value) => new Date(Number(value)).toLocaleDateString()}
-                          formatter={(value) => [
-                            `${formatKwh(Number(value))} kWh`,
-                            "Saved estimate",
-                          ]}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="kwh"
-                          stroke="#A78BFA"
-                          fill="#A78BFA"
-                          fillOpacity={0.18}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                ) : (
-                  <p className="mobile-empty-copy">
-                    {estimateHistory.points.length === 1
-                      ? "One saved estimate is available. Save another change to show a trend."
-                      : "No usage history yet. Saved estimates appear after appliance usage details change."}
-                  </p>
-                )}
-                <small>Historical estimates, not measured consumption.</small>
-              </ConsumerReveal>
-            )}
             <PageHeading
-              title={mobileStandalone ? "Savings opportunities" : "Insights"}
+              title="Insights"
               description="Estimated ways to reduce electricity use and track the changes as goals."
               action={
                 <Button onClick={() => setCreatingGoal(true)}>
@@ -2023,11 +1960,6 @@ function GoalCard({
           ? goal.fields["timeSavedPerMonth"]
           : undefined;
   const timeSavedPerMonth = goal.fields["timeSavedPerMonth"];
-  const progress =
-    Number.isFinite(monthlyKwh) && monthlyKwh > 0 && target
-      ? Math.min(100, Math.max(0, (monthlyKwh / Number(target)) * 100))
-      : 0;
-  const hasProgress = Number.isFinite(progress) && progress > 0 && target;
 
   async function toggleStatus() {
     setSaving(true);
@@ -2081,18 +2013,7 @@ function GoalCard({
         </div>
         <EntryActions entry={goal} onEdit={onEdit} />
       </div>
-      {hasProgress && (
-        <div className="mt-5 goal-progress">
-          <div className="flex items-center justify-between mb-2">
-            <dt className="text-[10px] text-muted-foreground">Progress toward target</dt>
-            <dd className="text-xs tabular-nums font-medium">
-              {Math.round(progress)}% of {target}%
-            </dd>
-          </div>
-          <ConsumerRing value={progress} size={56} stroke={5} color="var(--primary)" />
-        </div>
-      )}
-      <dl className={`${hasProgress ? "mt-5" : "mt-4"} grid grid-cols-2 gap-5 md:grid-cols-4`}>
+      <dl className="mt-4 grid grid-cols-2 gap-5 md:grid-cols-4">
         {Number.isFinite(monthlyKwh) && monthlyKwh > 0 && (
           <div>
             <dt className="text-[10px] text-muted-foreground">Estimated monthly savings</dt>

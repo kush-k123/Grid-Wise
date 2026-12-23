@@ -10,11 +10,12 @@ function readMode(): DisplayMode {
   const standalone =
     window.matchMedia?.("(display-mode: standalone)").matches === true ||
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const landscape = window.matchMedia?.("(orientation: landscape)").matches === true;
   return {
     app: standalone,
-    // The installed app keeps its app shell at every viewport size. Its CSS
-    // adapts the contents to portrait and landscape independently.
-    mobile: standalone,
+    // The installed app uses its app shell in portrait and the responsive
+    // website layout in landscape.
+    mobile: standalone && !landscape,
   };
 }
 
@@ -31,6 +32,7 @@ function subscribe(listener: () => void) {
   if (!observing && typeof window !== "undefined") {
     observing = true;
     window.matchMedia?.("(display-mode: standalone)").addEventListener?.("change", refreshMode);
+    window.matchMedia?.("(orientation: landscape)").addEventListener?.("change", refreshMode);
     window.addEventListener("resize", refreshMode);
   }
   return () => {
@@ -40,6 +42,7 @@ function subscribe(listener: () => void) {
       window
         .matchMedia?.("(display-mode: standalone)")
         .removeEventListener?.("change", refreshMode);
+      window.matchMedia?.("(orientation: landscape)").removeEventListener?.("change", refreshMode);
       window.removeEventListener("resize", refreshMode);
     }
   };
@@ -61,7 +64,7 @@ export function useAppMode() {
   return useDisplayMode()?.app ?? null;
 }
 
-/** Installed app in a narrow viewport, or null until the browser snapshot is available. */
+/** Installed app in portrait, or null until the browser snapshot is available. */
 export function useStandaloneMobileMode() {
   return useDisplayMode()?.mobile ?? null;
 }

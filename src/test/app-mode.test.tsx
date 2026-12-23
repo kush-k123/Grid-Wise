@@ -48,11 +48,12 @@ describe("standalone mobile shell selection", () => {
     Object.defineProperty(window.navigator, "standalone", { configurable: true, value: false });
   });
 
-  it("keeps the installed app layout when the viewport rotates", () => {
-    const state = { standalone: true, mobile: false };
+  it("switches to the website layout in landscape and back in portrait", () => {
+    const state = { landscape: false };
     window.matchMedia = vi.fn((query: string) => ({
       get matches() {
-        return query === "(display-mode: standalone)" ? state.standalone : state.mobile;
+        if (query === "(display-mode: standalone)") return true;
+        return query === "(orientation: landscape)" && state.landscape;
       },
       media: query,
       onchange: null,
@@ -64,10 +65,10 @@ describe("standalone mobile shell selection", () => {
     })) as typeof window.matchMedia;
     render(<Probe />);
     expect(screen.getByTestId("mode")).toHaveTextContent("mobile-shell");
-    state.mobile = true;
+    state.landscape = true;
     fireEvent.resize(window);
-    expect(screen.getByTestId("mode")).toHaveTextContent("mobile-shell");
-    state.mobile = false;
+    expect(screen.getByTestId("mode")).toHaveTextContent("existing-shell");
+    state.landscape = false;
     fireEvent.resize(window);
     expect(screen.getByTestId("mode")).toHaveTextContent("mobile-shell");
   });
