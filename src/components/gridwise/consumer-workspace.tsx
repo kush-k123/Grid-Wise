@@ -216,7 +216,7 @@ export function ConsumerOverview() {
   const mobileStandalone = useStandaloneMobileMode();
   const landscape = useLandscape();
   const { profile } = useAuth();
-  const { state, appliancesLoading } = useWorkspace();
+  const { state, appliancesLoading, manualElectricityRate } = useWorkspace();
   const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const [add, setAdd] = useState(false);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
@@ -277,7 +277,7 @@ export function ConsumerOverview() {
   const selected = groups.find((group) => group.name === currentType);
   const displayAppliances = appliances.slice(0, 5);
   const goals = state.entries.filter((entry) => entry.kind === "goal");
-  const rate = electricityRateDetails(state.entries);
+  const rate = electricityRateDetails(state.entries, manualElectricityRate);
   const monthlyCostEstimate = rate.rate > 0 ? total * rate.rate : null;
   const chartMotion = chartPieAnimationProps(reduce);
   const chartDialog = (
@@ -1055,6 +1055,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
     importingGuestAppliances,
     importGuestAppliances,
     dismissGuestImport,
+    manualElectricityRate,
   } = useWorkspace();
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<"new" | WorkspaceEntry | null>(null);
@@ -1066,7 +1067,7 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
     [appliances],
   );
   const applianceTotalKwh = totalMonthlyKwh(appliances);
-  const electricityRate = electricityRateDetails(state.entries).rate;
+  const electricityRate = electricityRateDetails(state.entries, manualElectricityRate).rate;
   const filtered = appliances.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()));
   async function handleImportGuestAppliances() {
     try {
@@ -1589,7 +1590,7 @@ export function BreakdownPage() {
 
 export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   const mobileStandalone = useStandaloneMobileMode();
-  const { state, saveEntry } = useWorkspace();
+  const { state, saveEntry, manualElectricityRate } = useWorkspace();
   const [add, setAdd] = useState(false);
   const [editing, setEditing] = useState<WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
@@ -1610,7 +1611,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   const savedIds = new Set(
     goals.map((goal) => goal.fields["suggestionId"]).filter((id): id is string => Boolean(id)),
   );
-  const rate = electricityRateDetails(state.entries);
+  const rate = electricityRateDetails(state.entries, manualElectricityRate);
   const requestPayload = useMemo(
     () => eligibleAppliances.map(sanitizeSavingsAppliancePayload),
     [eligibleAppliances],
@@ -1755,7 +1756,7 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                 Estimates use {energySourceSummary(eligibleAppliances)} and ${rate.rate.toFixed(3)}
                 /kWh from {rate.source}.
                 {rate.sourceKind === "default"
-                  ? " Add a usage bill record to calculate savings with your actual rate."
+                  ? " Add a usage bill record or set your rate in Settings to calculate savings with your actual rate."
                   : ""}
               </p>
             )}
@@ -1851,7 +1852,11 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                             <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
                               {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo · rate $
                               {suggestion.electricityRate.toFixed(3)}/kWh (
-                              {suggestion.rateSource === "bill" ? "your bill" : "default estimate"})
+                              {suggestion.rateSource === "bill"
+                                ? "your bill"
+                                : suggestion.rateSource === "manual"
+                                  ? "your rate"
+                                  : "default estimate"})
                             </span>
                             <span className="mt-2 block text-[10px] leading-4 text-muted-foreground">
                               {suggestion.assumption}

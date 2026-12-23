@@ -1,463 +1,83 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
-import { ArrowLeft, ArrowRight, Camera, LayoutDashboard, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EntryDialog } from "./entry-dialog";
 import { ApplianceUsageCheckin } from "./appliance-usage-checkin";
-import { useAuth } from "./auth-store";
+import { useWorkspace } from "./workspace-store";
 import { useStandaloneMobileMode } from "./app-mode";
+import { applianceMonthlyKwh } from "@/data/appliance-usage-estimate";
+import { DEFAULT_COST_PER_KWH, electricityRateDetails, PLANNING_REDUCTION_FRACTION } from "@/data/savings-suggestions";
 import type { WorkspaceEntry } from "@/data/workspace";
 
-const steps = ["Welcome", "Your name", "First appliance", "Done"];
 const COMPLETION_KEY = "gridwise:onboarded:v1";
-
-type Direction = 1 | -1;
-
-const slideVariants: Variants = {
-  enter: (direction: Direction) => ({ x: direction === 1 ? "100%" : "-100%" }),
-  center: { x: "0%" },
-  exit: (direction: Direction) => ({ x: direction === 1 ? "-100%" : "100%" }),
+const CATEGORIES = ["Space heater", "Window AC", "Clothes dryer", "Electric oven", "TV"];
+const SCAN_TIPS: Record<string, string> = {
+  "Space heater": "Look for the rating label on the back or underside.",
+  "Window AC": "Check the side panel, often visible when the front grille is open.",
+  "Clothes dryer": "Look inside the door opening or on the rear panel.",
+  "Electric oven": "Check the frame behind the oven door or the lower drawer area.",
+  TV: "Look on the back panel, near the ports or power cord.",
 };
 
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const mobileStandalone = useStandaloneMobileMode();
-  const reduceMotion = useReducedMotion();
   const navigate = useNavigate();
-  const { profile, saveDisplayName } = useAuth();
+  const { state, manualElectricityRate, saveElectricityRate, saveEntry } = useWorkspace();
   const [step, setStep] = useState(0);
-  const [direction, setDirection] = useState<Direction>(1);
-  const advancing = useRef(false);
-  const transitionLock = useRef(false);
-  const [savingName, setSavingName] = useState(false);
-  const [name, setName] = useState(profile?.displayName ?? "");
+  const [rate, setRate] = useState(String(electricityRateDetails(state.entries, manualElectricityRate).rate || DEFAULT_COST_PER_KWH));
+  const [category, setCategory] = useState("");
   const [adding, setAdding] = useState(false);
-  const [closingDialog, setClosingDialog] = useState(false);
-  const closeTimer = useRef<number | undefined>(undefined);
-  const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
-  const [scanMode, setScanMode] = useState(false);
-
-  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
-
-  function closeMobileAppliance() {
-    if (reduceMotion) {
-      setAdding(false);
-      return;
-    }
-    if (closeTimer.current !== undefined) return;
-    setClosingDialog(true);
-    closeTimer.current = window.setTimeout(() => {
-      setAdding(false);
-      setClosingDialog(false);
-      closeTimer.current = undefined;
-    }, 250);
-  }
+  const [appliance, setAppliance] = useState<WorkspaceEntry | null>(null);
+  const [payoff, setPayoff] = useState<WorkspaceEntry | null>(null);
+  const [savingGoal, setSavingGoal] = useState(false);
+  const rateNumber = Number(rate);
 
   function finish() {
-    try {
-      window.localStorage.setItem(COMPLETION_KEY, "yes");
-    } catch {
-      /* Storage may be unavailable. */
-    }
+    try { window.localStorage.setItem(COMPLETION_KEY, "yes"); } catch { /* Storage may be unavailable. */ }
     onDone();
     void navigate({ to: "/consumer", replace: true });
   }
-
-  function goToStep(nextStep: number) {
-    const boundedStep = Math.max(0, Math.min(3, nextStep));
-    if (boundedStep === step || (mobileStandalone && transitionLock.current)) return;
-    if (mobileStandalone) {
-      transitionLock.current = true;
-      window.setTimeout(
-        () => {
-          transitionLock.current = false;
-        },
-        reduceMotion ? 0 : 260,
-      );
-    }
-    setDirection(boundedStep > step ? 1 : -1);
-    setStep(boundedStep);
+  function startScan() {
+    try { saveElectricityRate(Number.isFinite(rateNumber) && rateNumber > 0 ? rateNumber : DEFAULT_COST_PER_KWH); } catch { saveElectricityRate(DEFAULT_COST_PER_KWH); }
+    setAdding(true);
   }
-
-  async function next() {
-    if (advancing.current) return;
-    advancing.current = true;
+  function updateAppliance(entry: WorkspaceEntry) {
+    setAppliance(entry);
+    const energy = applianceMonthlyKwh(entry);
+    setPayoff(energy ? entry : null);
+    setStep(4);
+  }
+  async function makeGoal() {
+    if (!payoff) return;
+    const energy = applianceMonthlyKwh(payoff);
+    if (!energy) return;
+    const effectiveRate = electricityRateDetails(state.entries, manualElectricityRate).rate;
+    const savedKwh = energy.kwh * PLANNING_REDUCTION_FRACTION;
+    const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `goal-${Date.now()}`;
+    setSavingGoal(true);
     try {
-      if (step === 1 && name.trim()) {
-        setSavingName(true);
-        try {
-          await saveDisplayName(name);
-        } catch {
-          /* Keep onboarding usable if storage is blocked. */
-        }
-      }
-      if (step === 3) finish();
-      else goToStep(step + 1);
-    } finally {
-      setSavingName(false);
-      advancing.current = false;
-    }
+      await saveEntry({ id, kind: "goal", name: `Reduce ${payoff.name} electricity use`, fields: {
+        applianceId: payoff.id, applianceName: payoff.name, monthlyKwh: String(savedKwh), monthlyCost: String(savedKwh * effectiveRate), annualCost: String(savedKwh * effectiveRate * 12),
+        difficulty: "Easy", effort: "Low", impact: "Low", rationale: "A planning target based on this appliance's saved usage estimate.", rateSource: electricityRateDetails(state.entries, manualElectricityRate).sourceKind,
+        basis: `Planning target of ${Math.round(PLANNING_REDUCTION_FRACTION * 100)}% of estimated usage; not a guaranteed saving.`, target: "", status: "Active", notes: "Created during onboarding.",
+      } });
+      finish();
+    } finally { setSavingGoal(false); }
   }
 
-  if (mobileStandalone) {
-    const Icon = step === 0 ? Zap : step === 1 ? LayoutDashboard : Camera;
-    return (
-      <main
-        className="consumer-theme mobile-consumer-onboarding"
-        data-dialog-closing={closingDialog || undefined}
-        style={{
-          paddingTop: "env(safe-area-inset-top)",
-          paddingBottom: "env(safe-area-inset-bottom)",
-          overflow: "hidden",
-        }}
-      >
-        <div
-          className="onboarding-mobile-inner"
-          style={{
-            transform: adding && !closingDialog ? "translateX(-100%)" : "translateX(0)",
-            transition: reduceMotion ? "none" : "transform 250ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-          inert={adding || undefined}
-        >
-          <header className="onboarding-mobile-header">
-            {step === 0 ? (
-              <strong>GridWise</strong>
-            ) : (
-              <button type="button" disabled={savingName} onClick={() => goToStep(step - 1)}>
-                {step === 3 ? "Cancel" : "Back"}
-              </button>
-            )}
-            {step < 3 && (
-              <button type="button" disabled={savingName} onClick={finish}>
-                Skip
-              </button>
-            )}
-            {step < 3 && (
-              <div
-                className="onboarding-progress"
-                role="progressbar"
-                aria-label="Onboarding progress"
-                aria-valuemin={1}
-                aria-valuemax={4}
-                aria-valuenow={step + 1}
-              >
-                {steps.map((label, i) => (
-                  <span key={label} className={i <= step ? "complete" : ""} />
-                ))}
-              </div>
-            )}
-          </header>
-          <div
-            className="onboarding-mobile-scroll-wrap"
-            style={{
-              position: "relative",
-              flex: "1 1 0%",
-              minHeight: 0,
-              overflow: "hidden",
-            }}
-          >
-            <AnimatePresence initial={false} custom={direction} mode="sync">
-              <motion.section
-                key={step}
-                custom={direction}
-                variants={slideVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: reduceMotion ? 0 : 0.25, ease: [0.22, 1, 0.36, 1] }}
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  overflowY: "auto",
-                  overscrollBehavior: "contain",
-                  willChange: "transform",
-                }}
-                aria-label={steps[step]}
-              >
-                <div
-                  className="onboarding-mobile-content"
-                  style={{ minHeight: "100%", boxSizing: "border-box" }}
-                >
-                  {step < 3 ? (
-                    <>
-                      <div className="onboarding-icon">
-                        <Icon size={24} />
-                      </div>
-                      <h1 id="onboarding-title">
-                        {step === 0
-                          ? "Know what your home uses."
-                          : step === 1
-                            ? "What should we call you?"
-                            : "Add your first appliance."}
-                      </h1>
-                      <p>
-                        {step === 0
-                          ? "See your energy, its estimated cost, and what you can do next."
-                          : step === 1
-                            ? "Optional. It stays on this device."
-                            : "Scan its rating label, or type the details yourself."}
-                      </p>
-                      {step === 1 && (
-                        <label className="onboarding-field">
-                          Your name
-                          <input
-                            type="text"
-                            autoComplete="given-name"
-                            style={{ fontSize: "16px" }}
-                            value={name}
-                            maxLength={80}
-                            onChange={(event) => setName(event.target.value)}
-                            placeholder="Alex"
-                          />
-                        </label>
-                      )}
-                      {step === 2 && (
-                        <Button
-                          variant="outline"
-                          className="onboarding-manual"
-                          onClick={() => {
-                            setScanMode(false);
-                            setAdding(true);
-                          }}
-                        >
-                          Enter manually
-                        </Button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <small>Three quick details</small>
-                      <h1 id="onboarding-title">You’re all set.</h1>
-                      <p>
-                        Your estimate gets better as you add appliances and how often you use them.
-                      </p>
-                    </>
-                  )}
-                </div>
-              </motion.section>
-            </AnimatePresence>
-          </div>
-          <footer className="onboarding-mobile-footer">
-            <Button
-              type="button"
-              disabled={savingName}
-              onClick={() => {
-                if (step === 2) {
-                  setScanMode(true);
-                  setAdding(true);
-                } else void next();
-              }}
-            >
-              {step === 0
-                ? "Get started"
-                : step === 1
-                  ? "Continue"
-                  : step === 2
-                    ? "Scan a label"
-                    : "Go to GridWise"}
-            </Button>
-          </footer>
-        </div>
-        <style>{`
-          @keyframes gridwise-onboarding-dialog-in {
-            from { translate: 100vw 0; }
-            to { translate: 0 0; }
-          }
-          @keyframes gridwise-onboarding-dialog-out {
-            from { translate: 0 0; }
-            to { translate: 100vw 0; }
-          }
-          body:has(.mobile-consumer-onboarding) [role="dialog"].consumer-theme[data-state="open"] {
-            animation: gridwise-onboarding-dialog-in 250ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-          }
-          body:has(.mobile-consumer-onboarding[data-dialog-closing]) [role="dialog"].consumer-theme[data-state="open"] {
-            animation: gridwise-onboarding-dialog-out 250ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-          }
-          @media (prefers-reduced-motion: reduce) {
-            body:has(.mobile-consumer-onboarding) [role="dialog"].consumer-theme {
-              animation: none !important;
-            }
-          }
-        `}</style>
-        {adding && (
-          <EntryDialog
-            kind="appliance"
-            initialFields={scanMode ? { _openScan: "true" } : {}}
-            onClose={closeMobileAppliance}
-            onSaved={(entry) => {
-              setAdding(false);
-              setCheckin(entry);
-              goToStep(3);
-            }}
-          />
-        )}
-        {checkin && (
-          <ApplianceUsageCheckin
-            appliance={checkin}
-            onClose={() => setCheckin(null)}
-            onSaved={(entry) => setCheckin(entry)}
-          />
-        )}
-      </main>
-    );
-  }
-
-  return (
-    <main
-      className={`consumer-theme min-h-[100dvh] bg-background text-foreground flex items-center justify-center px-5 py-6${mobileStandalone ? " mobile-consumer-onboarding" : ""}`}
-      style={{
-        paddingTop: "max(1.5rem, env(safe-area-inset-top))",
-        paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
-      }}
-    >
-      <section
-        className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-9"
-        aria-labelledby="onboarding-title"
-      >
-        <div className="mb-8 flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-2 font-semibold">
-            <Zap size={18} /> GridWise
-          </span>
-          <span className="text-sm text-muted-foreground">
-            {step + 1} of {steps.length}
-          </span>
-        </div>
-        <div
-          className="mb-8 flex gap-2"
-          role="progressbar"
-          aria-label="Onboarding progress"
-          aria-valuemin={1}
-          aria-valuemax={4}
-          aria-valuenow={step + 1}
-        >
-          {steps.map((label, index) => (
-            <span
-              key={label}
-              className={`h-1.5 flex-1 rounded-full ${index <= step ? "bg-primary" : "bg-muted"}`}
-            />
-          ))}
-        </div>
-        {step === 0 && (
-          <>
-            <h1 id="onboarding-title" className="text-3xl font-bold">
-              {mobileStandalone ? "Know what your home uses" : "Welcome to GridWise"}
-            </h1>
-            <p className="mt-3 text-muted-foreground">
-              {mobileStandalone
-                ? "See your energy, its estimated cost, and what you can do next."
-                : "Understand your household’s energy use and make informed choices."}
-            </p>
-          </>
-        )}
-        {step === 1 && (
-          <>
-            <h1 id="onboarding-title" className="text-3xl font-bold">
-              What should we call you?
-            </h1>
-            <p className="mt-3 text-muted-foreground">
-              Your name is optional and stays in this browser.
-            </p>
-            <input
-              autoFocus
-              className="mt-6 min-h-11 w-full rounded-md border border-input bg-background px-3"
-              value={name}
-              maxLength={80}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Your name (optional)"
-            />
-          </>
-        )}
-        {step === 2 && mobileStandalone && (
-          <>
-            <h1 id="onboarding-title" className="text-3xl font-bold">
-              Add your first appliance.
-            </h1>
-            <p className="mt-3 text-muted-foreground">
-              Scan its rating label, or type the details yourself.
-            </p>
-            <div className="mt-6 grid gap-3">
-              <Button className="min-h-11" onClick={() => setAdding(true)}>
-                Enter manually
-              </Button>
-              <Button variant="outline" className="min-h-11" onClick={() => setAdding(true)}>
-                Scan a label
-              </Button>
-            </div>
-            <p className="mt-3 text-sm text-muted-foreground">
-              You can skip this and add one later.
-            </p>
-          </>
-        )}
-        {step === 2 && !mobileStandalone && (
-          <>
-            <h1 id="onboarding-title" className="text-3xl font-bold">
-              Add your first appliance
-            </h1>
-            <p className="mt-3 text-muted-foreground">
-              Start a household list and check in on how often you use it.
-            </p>
-            <Button className="mt-6 min-h-11" onClick={() => setAdding(true)}>
-              Add an appliance
-            </Button>
-            <p className="mt-3 text-sm text-muted-foreground">
-              You can skip this and add one later.
-            </p>
-          </>
-        )}
-        {step === 3 && (
-          <>
-            <h1 id="onboarding-title" className="text-3xl font-bold">
-              {mobileStandalone ? "You’re all set." : "You’re all set"}
-            </h1>
-            <p className="mt-3 text-muted-foreground">
-              {mobileStandalone
-                ? "Your estimate gets better as you add appliances and how often you use them."
-                : "Your consumer workspace is ready whenever you are."}
-            </p>
-          </>
-        )}
-        <div className="mt-9 flex flex-wrap items-center justify-between gap-3">
-          <Button
-            variant="outline"
-            className="min-h-11"
-            disabled={step === 0}
-            onClick={() => goToStep(step - 1)}
-          >
-            <ArrowLeft size={16} /> Back
-          </Button>
-          {step < 3 && (
-            <button
-              className="min-h-11 px-3 text-sm text-muted-foreground underline-offset-4 hover:underline"
-              onClick={finish}
-            >
-              Skip
-            </button>
-          )}
-          <Button className="min-h-11" onClick={() => void next()}>
-            {step === 3 ? "Go to GridWise" : "Continue"}
-            <ArrowRight size={16} />
-          </Button>
-        </div>
-      </section>
-      {adding && (
-        <EntryDialog
-          kind="appliance"
-          onClose={() => setAdding(false)}
-          onSaved={(entry) => {
-            setAdding(false);
-            setCheckin(entry);
-          }}
-        />
-      )}
-      {checkin && (
-        <ApplianceUsageCheckin
-          appliance={checkin}
-          onClose={() => setCheckin(null)}
-          onSaved={(entry) => setCheckin(entry)}
-        />
-      )}
-    </main>
-  );
+  const shell = mobileStandalone ? "consumer-theme mobile-consumer-onboarding" : "consumer-theme min-h-[100dvh] bg-background text-foreground flex items-center justify-center px-5 py-6";
+  const content = <section className={`w-full ${mobileStandalone ? "max-w-lg px-6 py-8" : "max-w-lg rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-9"}`}>
+    <header className="mb-8 flex items-center justify-between"><span className="inline-flex items-center gap-2 font-semibold"><Zap size={18}/> GridWise</span><span className="flex items-center gap-4"><span className="text-sm text-muted-foreground">{step + 1} of 5</span><button type="button" className="text-sm text-muted-foreground underline" onClick={finish}>Skip</button></span></header>
+    <div role="progressbar" aria-label="Onboarding progress" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1} className="mb-8 flex gap-2">{[0,1,2,3,4].map(n=><span key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? "bg-primary" : "bg-muted"}`}/>)}</div>
+    {step === 0 && <><h1 className="text-3xl font-bold">Something in your home is running up your bill. Let&apos;s find it.</h1><p className="mt-3 text-muted-foreground">We’ll estimate its cost from its real details and how you use it.</p></>}
+    {step === 1 && <><h1 className="text-3xl font-bold">What do you pay per kWh?</h1><p className="mt-3 text-muted-foreground">Your electricity rate is usually printed on your bill.</p><label className="onboarding-field mt-6 block">Rate ($/kWh)<input aria-label="Rate per kWh" className="mt-2 w-full" type="number" min="0.001" max="10" step="0.001" inputMode="decimal" value={rate} onChange={e=>setRate(e.target.value)}/></label><Button variant="outline" className="mt-3" onClick={()=>setRate("0.17")}>Not sure, use $0.17</Button>{(!Number.isFinite(rateNumber)||rateNumber<=0||rateNumber>10)&&<p role="alert" className="mt-2 text-sm text-destructive">Enter a rate from $0.001 to $10 per kWh.</p>}</>}
+    {step === 2 && <><h1 className="text-3xl font-bold">Pick what might be running up your bill.</h1><div className="mt-6 grid grid-cols-2 gap-3">{CATEGORIES.map(item=><Button key={item} variant={category===item?"default":"outline"} className="min-h-14" aria-pressed={category===item} onClick={()=>setCategory(item)}>{item}</Button>)}</div></>}
+    {step === 3 && <><h1 className="text-3xl font-bold">Scan your {category}.</h1><p className="mt-3 text-muted-foreground">{SCAN_TIPS[category]}</p><Button className="mt-6 w-full" onClick={()=>setAdding(true)}>Scan appliance label</Button><Button variant="outline" className="mt-3 w-full" onClick={()=>setAdding(true)}>Can&apos;t find it? Enter manually</Button></>}
+    {step === 4 && payoff && (()=>{const energy=applianceMonthlyKwh(payoff); const effectiveRate=electricityRateDetails(state.entries,manualElectricityRate).rate; return <><h1 className="text-3xl font-bold">{energy ? `Your ${payoff.name} costs about $${(energy.kwh*effectiveRate).toFixed(2)} a month. Here’s one way to save $${(energy.kwh*effectiveRate*PLANNING_REDUCTION_FRACTION).toFixed(2)}.` : `We saved your ${payoff.name} usage, but need more information to estimate its cost.`}</h1>{energy?<p className="mt-3 text-muted-foreground">Estimate based on saved appliance power, your usage schedule, and ${effectiveRate.toFixed(3)}/kWh. Savings are a 10% planning target, not a guarantee.</p>:<p className="mt-3 text-muted-foreground">Add rated power or cycle energy and duration to calculate a monthly estimate.</p>}<Button disabled={!energy||savingGoal} className="mt-6 w-full" onClick={()=>void makeGoal()}>{savingGoal?"Saving…":"Make it my goal"}</Button><Button variant="outline" className="mt-3 w-full" onClick={finish}>Finish setup</Button></>})()}
+    {step < 4 && <div className="mt-9 flex items-center justify-between gap-3">{step>0?<Button variant="outline" onClick={()=>setStep(step-1)}><ArrowLeft size={16}/> Back</Button>:<span/>}<Button disabled={step===1&&(!Number.isFinite(rateNumber)||rateNumber<=0||rateNumber>10)||step===2&&!category} onClick={()=>{if(step===1){try{saveElectricityRate(rateNumber)}catch{return}} if(step===3)startScan(); else setStep(step+1)}}>{step===0?"Show me how":step===3?"Continue":"Continue"}<ArrowRight size={16}/></Button></div>}
+  </section>;
+  return <main className={shell} style={{paddingTop:"max(1.5rem, env(safe-area-inset-top))",paddingBottom:"max(1.5rem, env(safe-area-inset-bottom))"}}>{content}{adding&&<EntryDialog kind="appliance" initialFields={{category, _openScan:"true"}} initialName={category} scanPrompt={`Scan the label on your ${category}`} onClose={()=>setAdding(false)} onSaved={entry=>{setAdding(false); setAppliance(entry); setStep(3); setAppliance(entry)}}/>}{appliance&&step===3&&<ApplianceUsageCheckin appliance={appliance} title="How long does it run, and how often?" description="Enter its typical duration and frequency. We’ll only show a cost if the saved appliance data supports an estimate." submitLabel="See my estimate" requireEstimate onClose={()=>setAppliance(null)} onSaved={updateAppliance}/>}</main>;
 }
 
 export { COMPLETION_KEY as ONBOARDING_COMPLETION_KEY };

@@ -4038,6 +4038,8 @@ body:has(.mobile-consumer-shell) {
 .mobile-consumer-shell .mobile-consumer-header [data-slot="button"] {
   min-width: 38px;
   min-height: 38px;
+  /* Pin to the right column: the hidden title no longer holds the middle one. */
+  grid-column: 3;
   justify-self: end;
 }
 .mobile-consumer-shell .mobile-overview,

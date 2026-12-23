@@ -33,7 +33,7 @@ const applianceSchema = z
 const inputSchema = z.object({
   appliances: z.array(applianceSchema).max(100),
   electricityRate: z.number().finite().positive().max(10),
-  rateSource: z.enum(["bill", "default"]).optional(),
+  rateSource: z.enum(["bill", "manual", "default"]).optional(),
 });
 
 const suggestionSchema = z.object({
@@ -50,7 +50,7 @@ const suggestionSchema = z.object({
   monthlyCostSaved: z.number().finite().positive(),
   annualCostSaved: z.number().finite().positive(),
   electricityRate: z.number().finite().positive().max(10),
-  rateSource: z.enum(["bill", "default"]),
+  rateSource: z.enum(["bill", "manual", "default"]),
   confidence: z.enum(["Pattern-based", "Entered estimate"]),
   priorityScore: z.number().finite().nonnegative(),
   actionKey: z.string().min(1).max(80),

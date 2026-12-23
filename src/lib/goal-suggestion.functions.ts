@@ -120,7 +120,7 @@ const goalHistorySchema = z.object({
 const inputSchema = quotaIdentitySchema.extend({
   appliances: z.array(applianceSchema).max(100),
   electricityRate: z.number().finite().positive().max(10),
-  rateSource: z.enum(["bill", "default"]).optional(),
+  rateSource: z.enum(["bill", "manual", "default"]).optional(),
   savedGoals: z.array(goalHistorySchema).max(200).default([]),
   recentSuggestions: z.array(goalHistorySchema).max(20).default([]),
 });
@@ -151,7 +151,7 @@ const goalDraftSchema = z.object({
   monthlyKwh: z.number().finite().positive().optional(),
   monthlyCost: z.number().finite().positive().optional(),
   annualCost: z.number().finite().positive().optional(),
-  rateSource: z.enum(["bill", "default"]).optional(),
+  rateSource: z.enum(["bill", "manual", "default"]).optional(),
   basis: z.string().max(600).optional(),
   suggestionId: z.string().max(160).optional(),
   timeSavedPerUse: z.string().max(40).optional(),
@@ -514,7 +514,7 @@ type GoalGenerationInput = {
     totalTrackedKwh: number;
     trackedApplianceCount: number;
     electricityRate: number;
-    rateSource: "bill" | "default";
+    rateSource: "bill" | "manual" | "default";
   };
   appliances: Array<Record<string, string | number | boolean | null>>;
   deterministicCandidates: Array<{
@@ -1055,7 +1055,9 @@ async function createGoalDraft(
     const rateLabel =
       estimate.rateSource === "bill"
         ? `$${estimate.electricityRate.toFixed(3)}/kWh from your latest bill`
-        : `$${estimate.electricityRate.toFixed(3)}/kWh default planning assumption`;
+        : estimate.rateSource === "manual"
+          ? `$${estimate.electricityRate.toFixed(3)}/kWh from the rate you entered`
+          : `$${estimate.electricityRate.toFixed(3)}/kWh default planning assumption`;
     const timeFields = timeSavingsGoalFields(estimate);
 
     const draft = goalDraftSchema.parse({

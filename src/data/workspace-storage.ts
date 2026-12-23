@@ -1,8 +1,10 @@
 import type { CityLocation } from "./city";
+import { parseElectricityRate } from "./savings-suggestions";
 import type { EntryKind, WorkspaceEntry } from "./workspace";
 
 export const ENGINEER_STORAGE_KEY = "gridwise.engineer.v1";
 export const CITY_STORAGE_KEY = "gridwise.city.v1";
+export const ELECTRICITY_RATE_STORAGE_KEY = "gridwise.electricity-rate.v1";
 export const PERSISTED_KINDS: EntryKind[] = ["asset", "connection", "scenario", "report"];
 export const MAX_STORED_ENTRIES = 500;
 
@@ -139,6 +141,27 @@ export function saveCityContext(storage: StorageLike, context: StoredCityContext
     storage.setItem(CITY_STORAGE_KEY, JSON.stringify(context));
   } catch {
     // Storage can be full or blocked; the in-memory city selection keeps working.
+  }
+}
+
+export function loadStoredElectricityRate(storage: StorageLike): number | null {
+  try {
+    return parseElectricityRate(storage.getItem(ELECTRICITY_RATE_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredElectricityRate(storage: StorageLike, rate: number | null): void {
+  try {
+    if (rate === null) {
+      if (storage.removeItem) storage.removeItem(ELECTRICITY_RATE_STORAGE_KEY);
+      else storage.setItem(ELECTRICITY_RATE_STORAGE_KEY, "");
+      return;
+    }
+    storage.setItem(ELECTRICITY_RATE_STORAGE_KEY, String(rate));
+  } catch {
+    // Storage can be full or blocked; the in-memory rate keeps working.
   }
 }
 

@@ -4,20 +4,35 @@ import { Check, LogIn, LogOut, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { safeConsumerDestination } from "@/lib/auth-destination";
+import { DEFAULT_COST_PER_KWH, electricityRateDetails, parseElectricityRate } from "@/data/savings-suggestions";
 import { useAuth } from "./auth-store";
 import { useWorkspace } from "./workspace-store";
 
 export function AccountPanel() {
   const { user, profile, loading, saveDisplayName, signOut } = useAuth();
   const {
+    state,
     guestApplianceCount,
     importingGuestAppliances,
     importGuestAppliances,
     dismissGuestImport,
+    manualElectricityRate,
+    saveElectricityRate,
   } = useWorkspace();
   const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const currentRate = electricityRateDetails(state.entries, manualElectricityRate);
+  const [rateInput, setRateInput] = useState(
+    manualElectricityRate !== null ? String(manualElectricityRate) : currentRate.rate.toFixed(2),
+  );
+  const [savingRate, setSavingRate] = useState(false);
+
+  useEffect(() => {
+    setRateInput(
+      manualElectricityRate !== null ? String(manualElectricityRate) : currentRate.rate.toFixed(2),
+    );
+  }, [manualElectricityRate, currentRate.rate]);
 
   const redirectTarget =
     typeof window !== "undefined"
@@ -50,6 +65,50 @@ export function AccountPanel() {
       toast.error("Could not sign out cleanly");
     } finally {
       setSigningOut(false);
+    }
+  }
+
+  function submitRate(event: FormEvent) {
+    event.preventDefault();
+    const parsed = parseElectricityRate(rateInput);
+    if (parsed === null) {
+      toast.error("Enter a rate between $0.001 and $10 per kWh.");
+      return;
+    }
+    setSavingRate(true);
+    try {
+      saveElectricityRate(parsed);
+      setRateInput(String(parsed));
+      toast.success("Electricity rate saved");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Electricity rate could not be saved");
+    } finally {
+      setSavingRate(false);
+    }
+  }
+
+  function useDefaultRate() {
+    setSavingRate(true);
+    try {
+      saveElectricityRate(DEFAULT_COST_PER_KWH);
+      setRateInput(String(DEFAULT_COST_PER_KWH));
+      toast.success("Using $0.17 per kWh");
+    } catch {
+      toast.error("Electricity rate could not be saved");
+    } finally {
+      setSavingRate(false);
+    }
+  }
+
+  function clearCustomRate() {
+    setSavingRate(true);
+    try {
+      saveElectricityRate(null);
+      toast.success("Using your latest bill or the default rate");
+    } catch {
+      toast.error("Electricity rate could not be saved");
+    } finally {
+      setSavingRate(false);
     }
   }
 
@@ -101,6 +160,61 @@ export function AccountPanel() {
           <Check />
           {saving ? "Saving…" : "Save display name"}
         </Button>
+      </form>
+
+      <form onSubmit={submitRate} className="space-y-3 border-t border-border pt-4">
+        <div>
+          <h3 className="text-sm font-medium">Electricity rate</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            What you pay per kWh. It’s usually printed on your bill and is used for every cost
+            estimate.
+          </p>
+        </div>
+        <label htmlFor="account-electricity-rate" className="block text-xs">
+          Rate ($/kWh)
+          <input
+            id="account-electricity-rate"
+            className="w-full mt-2"
+            type="number"
+            inputMode="decimal"
+            min="0.001"
+            max="10"
+            step="0.001"
+            placeholder="0.17"
+            value={rateInput}
+            onChange={(event) => setRateInput(event.target.value)}
+          />
+        </label>
+        <p className="text-[11px] leading-5 text-muted-foreground">
+          Currently using ${currentRate.rate.toFixed(3)}/kWh from {currentRate.source}.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" disabled={savingRate}>
+            <Check />
+            {savingRate ? "Saving…" : "Save rate"}
+          </Button>
+          {manualElectricityRate !== null ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={savingRate}
+              onClick={clearCustomRate}
+            >
+              Use bill or default
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={savingRate}
+              onClick={useDefaultRate}
+            >
+              Use $0.17
+            </Button>
+          )}
+        </div>
       </form>
 
       {user && guestApplianceCount > 0 && (

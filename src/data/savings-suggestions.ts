@@ -11,6 +11,7 @@ import {
 } from "./appliance-usage-estimate";
 
 export const DEFAULT_COST_PER_KWH = 0.17;
+export const MAX_COST_PER_KWH = 10;
 export const PLANNING_REDUCTION_FRACTION = 0.1;
 export const USAGE_REDUCTION_FRACTION = 0.25;
 const EFFECTIVE_USAGE_REDUCTION_FRACTION = Math.min(1, Math.max(0, USAGE_REDUCTION_FRACTION));
@@ -23,7 +24,20 @@ const WEEKS_PER_MONTH = 52 / 12;
 
 export type GoalEffort = "Low" | "Medium" | "High";
 export type GoalImpact = "Low" | "Medium" | "High";
-export type RateSourceKind = "bill" | "default";
+export type RateSourceKind = "bill" | "manual" | "default";
+
+export function parseElectricityRate(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" && !value.trim()) return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= MAX_COST_PER_KWH ? parsed : null;
+}
+
+export function rateSourceLabel(kind: RateSourceKind): string {
+  if (kind === "bill") return "your bill";
+  if (kind === "manual") return "your rate";
+  return "default estimate";
+}
 
 export type SavingsSuggestion = {
   id: string;
@@ -193,7 +207,18 @@ export function isGenericGoalAdvice(
   return false;
 }
 
-export function electricityRateDetails(records: WorkspaceEntry[]): ElectricityRateDetails {
+export function electricityRateDetails(
+  records: WorkspaceEntry[],
+  manualRate?: number | null,
+): ElectricityRateDetails {
+  const enteredRate = parseElectricityRate(manualRate);
+  if (enteredRate !== null) {
+    return {
+      rate: enteredRate,
+      source: "the rate you entered",
+      sourceKind: "manual",
+    };
+  }
   const latest = [...records].reverse().find((entry) => {
     if (entry.kind !== "usage") return false;
     const consumption = Number(entry.fields["consumption"]);
@@ -219,11 +244,14 @@ export function electricityRateDetails(records: WorkspaceEntry[]): ElectricityRa
   };
 }
 
-export function costPerKwhFromRecords(records: WorkspaceEntry[]): {
+export function costPerKwhFromRecords(
+  records: WorkspaceEntry[],
+  manualRate?: number | null,
+): {
   rate: number;
   source: string;
 } {
-  const details = electricityRateDetails(records);
+  const details = electricityRateDetails(records, manualRate);
   return { rate: details.rate, source: details.source };
 }
 
@@ -906,7 +934,9 @@ export function goalEntryFromSuggestion(
   const rateLabel =
     suggestion.rateSource === "bill"
       ? `$${suggestion.electricityRate.toFixed(3)}/kWh from your latest bill`
-      : `$${suggestion.electricityRate.toFixed(3)}/kWh default planning assumption`;
+      : suggestion.rateSource === "manual"
+        ? `$${suggestion.electricityRate.toFixed(3)}/kWh from the rate you entered`
+        : `$${suggestion.electricityRate.toFixed(3)}/kWh default planning assumption`;
   return {
     id,
     kind: "goal",

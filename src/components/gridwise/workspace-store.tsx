@@ -26,7 +26,14 @@ import {
   type WorkspaceEntry,
   type WorkspaceState,
 } from "@/data/workspace";
-import { browserStorage, loadEngineerEntries, saveEngineerEntries } from "@/data/workspace-storage";
+import { parseElectricityRate } from "@/data/savings-suggestions";
+import {
+  browserStorage,
+  loadEngineerEntries,
+  loadStoredElectricityRate,
+  saveEngineerEntries,
+  saveStoredElectricityRate,
+} from "@/data/workspace-storage";
 import { deleteMyAppliance, listMyAppliances, saveMyAppliance } from "@/lib/account.functions";
 import type { GoalSuggestionHistory } from "@/lib/goal-suggestion.functions";
 import { useOptionalAuth } from "./auth-store";
@@ -145,6 +152,8 @@ type WorkspaceContextValue = {
   resetScenario: () => void;
   recentAiGoalSuggestions: GoalSuggestionHistory[];
   recordAiGoalSuggestion: (suggestion: GoalSuggestionHistory) => void;
+  manualElectricityRate: number | null;
+  saveElectricityRate: (rate: number | null) => void;
 } | null;
 
 // Reuse one context across hot reloads so live edits don't detach pages from the provider.
@@ -168,6 +177,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [recentAiGoalSuggestions, setRecentAiGoalSuggestions] = useState<GoalSuggestionHistory[]>(
     [],
   );
+  const [manualElectricityRate, setManualElectricityRate] = useState<number | null>(null);
   const [usageState, usageDispatch] = useReducer(usageReducer, { timers: [], history: [] });
   const [appliancesLoading, setAppliancesLoading] = useState(true);
   const [applianceSaving, setApplianceSaving] = useState(false);
@@ -219,6 +229,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, [authLoading, userId, reloadIndex]);
+
+  useEffect(() => {
+    const storage = browserStorage();
+    if (storage) setManualElectricityRate(loadStoredElectricityRate(storage));
+  }, []);
 
   useEffect(() => {
     const storage = browserStorage();
@@ -441,6 +456,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const recordAiGoalSuggestion = useCallback((suggestion: GoalSuggestionHistory) => {
     setRecentAiGoalSuggestions((current) => [...current, suggestion].slice(-20));
   }, []);
+  const saveElectricityRate = useCallback((rate: number | null) => {
+    const normalized = rate === null ? null : parseElectricityRate(rate);
+    if (rate !== null && normalized === null) {
+      throw new Error("Enter a rate between $0.001 and $10 per kWh.");
+    }
+    const storage = browserStorage();
+    if (storage) saveStoredElectricityRate(storage, normalized);
+    setManualElectricityRate(normalized);
+  }, []);
 
   return (
     <WorkspaceContext.Provider
@@ -464,6 +488,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         resetScenario,
         recentAiGoalSuggestions,
         recordAiGoalSuggestion,
+        manualElectricityRate,
+        saveElectricityRate,
       }}
     >
       {children}

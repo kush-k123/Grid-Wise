@@ -133,16 +133,26 @@ export function EntryDialog({
   entry,
   onClose,
   initialFields = {},
+  initialName,
+  scanPrompt,
   onSaved,
 }: {
   kind: EntryKind;
   entry?: WorkspaceEntry;
   onClose: () => void;
   initialFields?: Record<string, string>;
+  initialName?: string;
+  scanPrompt?: string;
   onSaved?: (entry: WorkspaceEntry) => void;
 }) {
-  const { state, saveEntry, applianceSaving, recentAiGoalSuggestions, recordAiGoalSuggestion } =
-    useWorkspace();
+  const {
+    state,
+    saveEntry,
+    applianceSaving,
+    recentAiGoalSuggestions,
+    recordAiGoalSuggestion,
+    manualElectricityRate,
+  } = useWorkspace();
   const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const mobileStandalone = useStandaloneMobileMode();
   const applianceDialogRef = useRef<HTMLDivElement>(null);
@@ -167,7 +177,13 @@ export function EntryDialog({
   const activeCity = dataset?.city ?? city;
   const connectionAssets = eligibleConnectionAssets(state.entries, activeCity?.id ?? null);
   const definition = entryDefinitions[kind];
-  const [name, setName] = useState(entry?.name ?? "");
+  const openInScanMode =
+    kind === "appliance" && !entry && initialFields["_openScan"] === "true";
+  const visibleInitialFields = Object.fromEntries(
+    Object.entries(initialFields).filter(([key]) => !key.startsWith("_")),
+  );
+  const [scanOnly, setScanOnly] = useState(openInScanMode);
+  const [name, setName] = useState(entry?.name ?? initialName ?? "");
   const [fields, setFields] = useState<Record<string, string>>(
     (entry?.kind === "appliance"
       ? resolveRatedPowerFields(normalizeApplianceFields(entry.fields))
@@ -175,13 +191,13 @@ export function EntryDialog({
       ...(activeCity && ["asset", "connection", "scenario", "report"].includes(kind)
         ? { cityId: String(activeCity.id), cityName: activeCity.name }
         : {}),
-      ...initialFields,
+      ...visibleInitialFields,
     },
   );
   const initialCategory =
     entry?.kind === "appliance"
       ? (normalizeApplianceFields(entry.fields)["category"] ?? "")
-      : (initialFields["category"] ?? "");
+      : (visibleInitialFields["category"] ?? "");
   const [categorySelect, setCategorySelect] = useState(() => {
     const match = APPLIANCE_CATEGORY_PRESETS.find(
       (option) => option.toLowerCase() === initialCategory.toLowerCase(),
@@ -203,14 +219,16 @@ export function EntryDialog({
     presetChoice || selectedCategory || name.trim() || fields["manufacturer"] || fields["model"],
   );
   const stickerLocation =
-    kind === "appliance" && applianceNeedsStickerPhoto(hasSelectedAppliance, fields["power"])
+    kind === "appliance" &&
+    (scanOnly || applianceNeedsStickerPhoto(hasSelectedAppliance, fields["power"]))
       ? getApplianceStickerLocation({
           name,
           category: selectedCategory,
           presetId: presetChoice,
         })
       : null;
-  const stickerApplianceLabel = name.trim() || selectedPreset?.name || "selected appliance";
+  const stickerApplianceLabel =
+    name.trim() || selectedPreset?.name || selectedCategory || "selected appliance";
 
   useEffect(() => {
     if (kind !== "appliance") return;
@@ -287,7 +305,7 @@ export function EntryDialog({
         }))
         .filter((goal) => goal.title.length > 0)
         .slice(-200);
-      const rate = electricityRateDetails(state.entries);
+      const rate = electricityRateDetails(state.entries, manualElectricityRate);
       const result = await suggestGoal({
         data: {
           appliances,
@@ -387,7 +405,7 @@ export function EntryDialog({
     }
   }
 
-  const suggestedName = useRef("");
+  const suggestedName = useRef(initialName ?? "");
   const applianceAssumptionPreview =
     kind === "appliance" ? operatingAssumption({ name, fields }) : null;
 
@@ -491,6 +509,11 @@ export function EntryDialog({
     });
   }
 
+  function handleScanApply(result: ApplianceIdentification) {
+    applyScan(result);
+    setScanOnly(false);
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
@@ -543,6 +566,9 @@ export function EntryDialog({
         }
       }
     }
+    for (const key of Object.keys(savedFields)) {
+      if (key.startsWith("_")) delete savedFields[key];
+    }
     delete savedFields["presetId"];
     if (kind === "appliance" && selectedPreset) savedFields["presetId"] = selectedPreset.id;
     const generatedId =
@@ -593,12 +619,16 @@ export function EntryDialog({
           >
             <DialogHeader>
               <DialogTitle>
-                {entry ? "Edit" : "Add"} {definition.label}
+                {kind === "appliance" && scanOnly
+                  ? (scanPrompt ?? `Scan the label on your ${stickerApplianceLabel}`)
+                  : `${entry ? "Edit" : "Add"} ${definition.label}`}
               </DialogTitle>
               <DialogDescription>
-                {kind === "appliance"
-                  ? "Photograph the appliance information sticker or rating label to extract readable details. Review and edit every suggested field before saving. Appliances are saved in this browser."
-                  : "Enter your own details. Engineering entries are saved in this browser and filtered to the active city."}
+                {kind === "appliance" && scanOnly
+                  ? `Point your camera at the information sticker on your ${stickerApplianceLabel}. Review every suggested detail before saving; nothing is a verified measurement.`
+                  : kind === "appliance"
+                    ? "Photograph the appliance information sticker or rating label to extract readable details. Review and edit every suggested field before saving. Appliances are saved in this browser."
+                    : "Enter your own details. Engineering entries are saved in this browser and filtered to the active city."}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -611,6 +641,30 @@ export function EntryDialog({
               }}
               className="space-y-5"
             >
+              {kind === "appliance" && scanOnly ? (
+                <div className="space-y-4">
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    Category:{" "}
+                    <strong className="font-medium text-foreground">
+                      {selectedCategory || stickerApplianceLabel}
+                    </strong>
+                  </p>
+                  <AppliancePhotoScan
+                    onApply={handleScanApply}
+                    applianceLabel={stickerApplianceLabel}
+                    stickerLocation={stickerLocation}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setScanOnly(false)}
+                  >
+                    Can't find it? Enter manually
+                  </Button>
+                </div>
+              ) : (
+                <>
               {kind === "goal" && !entry && (
                 <section className="space-y-2">
                   <Button
@@ -675,7 +729,7 @@ export function EntryDialog({
               )}
               {kind === "appliance" && (
                 <AppliancePhotoScan
-                  onApply={applyScan}
+                  onApply={handleScanApply}
                   applianceLabel={stickerApplianceLabel}
                   stickerLocation={stickerLocation}
                 />
@@ -1073,6 +1127,8 @@ export function EntryDialog({
                   {submitting ? "Saving…" : entry ? "Save changes" : `Add ${definition.label}`}
                 </Button>
               </div>
+                </>
+              )}
             </form>
           </DialogContent>
         </Dialog>

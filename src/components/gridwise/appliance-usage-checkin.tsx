@@ -71,16 +71,27 @@ export function ApplianceUsageCheckin({
   appliance,
   onClose,
   onSaved,
+  title,
+  description,
+  submitLabel,
+  initialMode,
+  requireEstimate = false,
 }: {
   appliance: WorkspaceEntry;
   onClose: () => void;
   onSaved?: (entry: WorkspaceEntry) => void;
+  title?: string;
+  description?: string;
+  submitLabel?: string;
+  initialMode?: UsageMode;
+  requireEstimate?: boolean;
 }) {
   const { saveEntry } = useWorkspace();
   const { dialogClassName: consumerDialogClass } = useConsumerTheme();
   const mobileStandalone = useStandaloneMobileMode();
   const rated = ratedWatts(appliance);
-  const defaultMode: UsageMode = isCycleBasedAppliance(appliance) ? "cycle" : "runtime";
+  const defaultMode: UsageMode =
+    initialMode ?? (isCycleBasedAppliance(appliance) ? "cycle" : "runtime");
   const existing = usageScheduleFromFields(appliance.fields);
   const savedMode = existing?.mode ?? usageModeFromFields(appliance.fields, defaultMode);
   const suggested = suggestedUsagePattern(appliance);
@@ -151,15 +162,18 @@ export function ApplianceUsageCheckin({
     : cycleKwhInvalid
       ? `Energy per cycle must be between 0 and ${MAX_ENERGY_PER_CYCLE_KWH} kWh.`
       : (validationIssues[0]?.message ?? null);
-  const isValid = firstError === null && assumptionIssues.length === 0 && timesNumber !== null;
+  const hasValidSchedule =
+    firstError === null && assumptionIssues.length === 0 && timesNumber !== null;
 
-  const kwh = !isValid
+  const estimatedKwh = !hasValidSchedule
     ? null
     : mode === "cycle" && cycleKwhValue !== null
       ? monthlyCycleEnergyKwh(cycleKwhValue, frequency, timesNumber)
       : normalizedHours !== null && assumptions !== null
         ? monthlyEnergyKwh(assumptions.averageWatts, frequency, timesNumber, normalizedHours)
         : null;
+  const isValid = hasValidSchedule && (!requireEstimate || estimatedKwh !== null);
+  const kwh = isValid ? estimatedKwh : null;
 
   function changeUnit(nextUnit: DurationUnit) {
     if (nextUnit === durationUnit) return;
@@ -179,8 +193,14 @@ export function ApplianceUsageCheckin({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!isValid || timesNumber === null) {
-      toast.error(firstError ?? assumptionIssues[0] ?? "Enter a valid usage schedule.");
+    if (!isValid || timesNumber === null || (requireEstimate && kwh === null)) {
+      toast.error(
+        firstError ??
+          assumptionIssues[0] ??
+          (requireEstimate
+            ? "Enter a duration and rated power (or an operating assumption) to estimate monthly use."
+            : "Enter a valid usage schedule."),
+      );
       return;
     }
     setSaving(true);
@@ -242,11 +262,12 @@ export function ApplianceUsageCheckin({
       >
         <div className="mobile-consumer-dialog-scroll">
           <DialogHeader>
-            <DialogTitle>How do you use your {appliance.name}?</DialogTitle>
+            <DialogTitle>{title ?? `How do you use your ${appliance.name}?`}</DialogTitle>
             <DialogDescription>
-              {mode === "cycle"
-                ? "Record how many cycles you run per day, week, or month. Cycle duration and kWh per cycle are optional and never assumed."
-                : "GridWise normalizes runtime to hours and multiplies by estimated average operating power to estimate monthly kWh. It is an estimate, not a measurement."}
+              {description ??
+                (mode === "cycle"
+                  ? "Record how many cycles you run per day, week, or month. Cycle duration and kWh per cycle are optional and never assumed."
+                  : "GridWise normalizes runtime to hours and multiplies by estimated average operating power to estimate monthly kWh. It is an estimate, not a measurement.")}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-5">
@@ -426,6 +447,13 @@ export function ApplianceUsageCheckin({
                 {assumptionIssues[0]}
               </p>
             )}
+            {requireEstimate && hasValidSchedule && estimatedKwh === null && (
+              <p role="alert" className="text-xs text-destructive">
+                {mode === "cycle"
+                  ? "Add cycle duration or energy per cycle to calculate monthly use."
+                  : "Add rated power or an average operating power to calculate monthly use."}
+              </p>
+            )}
             <div className="rounded-md border border-border bg-accent/40 p-4" role="status">
               <p className="text-[10px] text-muted-foreground">Estimated monthly use</p>
               <p className="text-3xl mt-1 tabular-nums">
@@ -483,7 +511,7 @@ export function ApplianceUsageCheckin({
               </Button>
               <Button type="submit" disabled={saving || !isValid}>
                 <Clock3 />
-                {saving ? "Saving…" : "Save usage"}
+                {saving ? "Saving…" : (submitLabel ?? "Save usage")}
               </Button>
             </div>
           </form>

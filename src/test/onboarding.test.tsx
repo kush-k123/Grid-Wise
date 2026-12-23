@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/components/gridwise/auth-store";
+import { WorkspaceProvider } from "@/components/gridwise/workspace-store";
 import { Onboarding, ONBOARDING_COMPLETION_KEY } from "@/components/gridwise/onboarding";
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -14,7 +15,7 @@ function renderOnboarding(onDone = vi.fn()) {
     onDone,
     ...render(
       <AuthProvider>
-        <Onboarding onDone={onDone} />
+        <WorkspaceProvider><Onboarding onDone={onDone} /></WorkspaceProvider>
       </AuthProvider>,
     ),
   };
@@ -43,13 +44,15 @@ describe("onboarding completion", () => {
     expect(navigate).toHaveBeenCalledWith({ to: "/consumer", replace: true });
   });
 
-  it("finishes Go to GridWise from the Done step", () => {
-    const { onDone } = renderOnboarding();
+  it("validates and persists a selected rate before culprit selection", () => {
+    renderOnboarding();
+    fireEvent.click(screen.getByRole("button", { name: "Show me how" }));
+    expect(screen.getByText("What do you pay per kWh?")).toBeTruthy();
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Rate per kWh" }), { target: { value: "0" } });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Not sure, use $0.17" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Go to GridWise" }));
-    expect(onDone).toHaveBeenCalledOnce();
-    expect(window.localStorage.getItem(ONBOARDING_COMPLETION_KEY)).toBe("yes");
+    expect(screen.getByText("Pick what might be running up your bill.")).toBeTruthy();
+    expect(window.localStorage.getItem("gridwise.electricity-rate.v1")).toBe("0.17");
   });
 });
