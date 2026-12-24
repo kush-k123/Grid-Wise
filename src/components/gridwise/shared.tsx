@@ -123,6 +123,17 @@ export function AppShell({
   const reduceMotion = useReducedMotion() ?? false;
   const [pathname] = usePathname();
   const activeConsumer = activeConsumerNav(pathname);
+  useLayoutEffect(() => {
+    if (!engineer) return;
+    const root = document.documentElement;
+    const addedDark = !root.classList.contains("dark");
+    const addedEngineerTheme = !root.classList.contains("engineer-theme");
+    root.classList.add("dark", "engineer-theme");
+    return () => {
+      if (addedDark) root.classList.remove("dark");
+      if (addedEngineerTheme) root.classList.remove("engineer-theme");
+    };
+  }, [engineer]);
   if (embedded) return <>{children}</>;
   return (
     <div

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Zap } from "lucide-react";
@@ -364,17 +364,14 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
   const { reduce, tap } = useConsumerMotion();
   const direction = useRef(1);
   const changing = useRef(false);
+  useEffect(() => {
+    changing.current = false;
+  }, [step]);
   const changeStep = (next: number, fromCompletion = false) => {
     if ((!fromCompletion && changing.current) || next === step) return;
     direction.current = next > step ? 1 : -1;
     changing.current = true;
     setStep(next);
-    window.setTimeout(
-      () => {
-        changing.current = false;
-      },
-      reduce ? 0 : 320,
-    );
   };
   const rateInfo = electricityRateDetails(state.entries, manualElectricityRate);
   const rate = rateInfo.rate || DEFAULT_COST_PER_KWH;
@@ -473,7 +470,7 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
         </div>
       </header>
       <AnimatePresence
-        mode="wait"
+        mode="popLayout"
         initial={false}
         onExitComplete={() => {
           changing.current = false;
@@ -499,7 +496,7 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
           animate="center"
           exit="exit"
           transition={
-            reduce ? { duration: 0 } : { duration: CONSUMER_DURATION.base, ease: CONSUMER_EASE }
+            reduce ? { duration: 0 } : { duration: 0.4, ease: CONSUMER_EASE }
           }
         >
           {step === 0 && (
@@ -564,8 +561,8 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
               <div className="onboard-picks">
                 {picks.map(([name, hint], index) => (
                   <motion.button
-                    initial={reduce ? false : { opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    initial={reduce ? false : { opacity: 0 }}
+                    animate={{ opacity: 1 }}
                     whileTap={tap ?? { scale: 1 }}
                     transition={
                       reduce
@@ -735,6 +732,14 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
         </motion.section>
       </AnimatePresence>
       <footer className="onboard-footer">
+        <AnimatePresence mode="sync" initial={false}>
+          <motion.div
+            key={step}
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduce ? { opacity: 1 } : { opacity: 0 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.4, ease: CONSUMER_EASE }}
+          >
         {step === 0 ? (
           <motion.button whileTap={tap ?? { scale: 1 }} onClick={() => changeStep(1)}>
             Find my culprit
@@ -781,6 +786,8 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
             Finish setup
           </motion.button>
         )}
+          </motion.div>
+        </AnimatePresence>
       </footer>
       {adding && (
         <EntryDialog
