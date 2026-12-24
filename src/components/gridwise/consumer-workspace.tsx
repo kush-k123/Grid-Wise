@@ -1071,10 +1071,6 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
     appliancesLoading,
     applianceSyncError,
     retryAppliances,
-    guestApplianceCount,
-    importingGuestAppliances,
-    importGuestAppliances,
-    dismissGuestImport,
     manualElectricityRate,
   } = useWorkspace();
   const [query, setQuery] = useState("");
@@ -1089,20 +1085,6 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
   const applianceTotalKwh = totalMonthlyKwh(appliances);
   const electricityRate = electricityRateDetails(state.entries, manualElectricityRate).rate;
   const filtered = appliances.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()));
-  async function handleImportGuestAppliances() {
-    try {
-      const count = await importGuestAppliances();
-      toast.success(
-        count === 0
-          ? "Guest appliances were already in your account"
-          : `Imported ${count} guest appliance${count === 1 ? "" : "s"}`,
-      );
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not import guest appliances",
-      );
-    }
-  }
   return (
     <AppShell mode="consumer" title="My Appliances" embedded={embedded}>
       <div
@@ -1125,32 +1107,6 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
             ) : undefined
           }
         />
-        {user && guestApplianceCount > 0 && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-4">
-            <p className="text-sm">
-              {guestApplianceCount} guest appliance{guestApplianceCount === 1 ? "" : "s"} found on
-              this browser. Import once to sync {guestApplianceCount === 1 ? "it" : "them"} to your
-              account.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                disabled={importingGuestAppliances}
-                onClick={handleImportGuestAppliances}
-              >
-                {importingGuestAppliances ? "Importing…" : "Import to account"}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={importingGuestAppliances}
-                onClick={dismissGuestImport}
-              >
-                Not now
-              </Button>
-            </div>
-          </div>
-        )}
         {applianceSyncError && (
           <div
             role="alert"

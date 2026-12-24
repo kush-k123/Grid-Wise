@@ -7522,7 +7522,6 @@ body:has(.mobile-consumer-shell) {
     background: transparent;
   }
 }
-<<<<<<< HEAD
 
 /* Engineering palette also reaches Radix and Sonner portals mounted under body. */
 html.engineer-theme,
@@ -7596,5 +7595,4 @@ html.engineer-theme .toaster {
   --error-text: #f5f5f7;
   --error-border: #303039;
 }
-=======
->>>>>>> 7f7e7514805435a6a80396e33f762cdd8bb19431
+

@@ -40,7 +40,6 @@ import { useOptionalAuth } from "./auth-store";
 
 const APPLIANCES_KEY = "gridwise:appliances:v1";
 const GOALS_KEY = "gridwise:goals:v1";
-const GUEST_IMPORT_DISMISSED_PREFIX = "gridwise:guest-import-dismissed:v1:";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function stringApplianceFields(fields: Record<string, unknown>): Record<string, string> {
@@ -85,18 +84,6 @@ function clearLocalAppliances() {
   window.localStorage.removeItem(APPLIANCES_KEY);
 }
 
-function guestImportDismissedKey(userId: string) {
-  return `${GUEST_IMPORT_DISMISSED_PREFIX}${userId}`;
-}
-
-function isGuestImportDismissed(userId: string): boolean {
-  try {
-    return window.localStorage.getItem(guestImportDismissedKey(userId)) === "1";
-  } catch {
-    return false;
-  }
-}
-
 function createApplianceUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -128,6 +115,16 @@ function readLocalGoals(): WorkspaceEntry[] {
   }
 }
 
+function visibleGoals(entries: WorkspaceEntry[], userId: string | null) {
+  return entries.filter(
+    (entry) =>
+      entry.kind === "goal" &&
+      (userId
+        ? !entry.fields["ownerId"] || entry.fields["ownerId"] === userId
+        : !entry.fields["ownerId"]),
+  );
+}
+
 function writeLocalGoals(entries: WorkspaceEntry[]) {
   window.localStorage.setItem(GOALS_KEY, JSON.stringify(entries));
 }
@@ -142,6 +139,9 @@ type WorkspaceContextValue = {
   applianceSyncError: string;
   retryAppliances: () => void;
   guestApplianceCount: number;
+  accountApplianceCount: number;
+  accountAppliancesLoaded: boolean;
+  useAccountOnly: () => void;
   importingGuestAppliances: boolean;
   importGuestAppliances: () => Promise<number>;
   dismissGuestImport: () => void;
@@ -183,6 +183,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [applianceSaving, setApplianceSaving] = useState(false);
   const [applianceSyncError, setApplianceSyncError] = useState("");
   const [guestApplianceCount, setGuestApplianceCount] = useState(0);
+  const [accountApplianceCount, setAccountApplianceCount] = useState(0);
+  const [accountAppliancesLoaded, setAccountAppliancesLoaded] = useState(false);
   const [importingGuestAppliances, setImportingGuestAppliances] = useState(false);
   const [reloadIndex, setReloadIndex] = useState(0);
   const [engineerHydrated, setEngineerHydrated] = useState(false);
@@ -193,11 +195,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     let active = true;
     setApplianceSyncError("");
     setAppliancesLoading(true);
+    setAccountAppliancesLoaded(false);
 
     if (!userId) {
       setGuestApplianceCount(0);
       try {
         dispatch({ type: "replaceAppliances", entries: readLocalAppliances() });
+        setAccountApplianceCount(0);
       } catch {
         if (active) setApplianceSyncError("Your saved appliances could not be loaded.");
       } finally {
@@ -210,12 +214,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
     // Clear the prior account or guest inventory immediately when switching users.
     dispatch({ type: "replaceAppliances", entries: [] });
-    setGuestApplianceCount(isGuestImportDismissed(userId) ? 0 : readLocalAppliances().length);
+    setGuestApplianceCount(readLocalAppliances().length);
 
     void listMyAppliances()
       .then((entries) => {
         if (!active) return;
         dispatch({ type: "replaceAppliances", entries });
+        setAccountApplianceCount(entries.filter((entry) => entry.kind === "appliance").length);
+        setAccountAppliancesLoaded(true);
       })
       .catch(() => {
         if (!active) return;
@@ -246,8 +252,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    dispatch({ type: "replaceGoals", entries: readLocalGoals() });
-  }, []);
+    dispatch({ type: "replaceGoals", entries: visibleGoals(readLocalGoals(), userId) });
+  }, [userId]);
 
   useEffect(() => {
     if (!engineerHydrated) return;
@@ -259,7 +265,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     async (entry: WorkspaceEntry) => {
       if (entry.kind === "goal") {
         const entries = readLocalGoals();
-        const saved = { ...entry, name: entry.name.trim() };
+        const previous = entries.find((candidate) => candidate.id === entry.id);
+        const ownerId = userId ?? previous?.fields["ownerId"];
+        const saved = {
+          ...entry,
+          name: entry.name.trim(),
+          fields: {
+            ...entry.fields,
+            ...(typeof ownerId === "string" && ownerId ? { ownerId } : {}),
+          },
+        };
         const updated = entries.some((candidate) => candidate.id === saved.id)
           ? entries.map((candidate) => (candidate.id === saved.id ? saved : candidate))
           : [...entries, saved];
@@ -443,14 +458,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const dismissGuestImport = useCallback(() => {
     if (userId) {
-      try {
-        window.localStorage.setItem(guestImportDismissedKey(userId), "1");
-      } catch {
-        /* Storage may be unavailable. */
-      }
+      const goals = readLocalGoals().map((goal) =>
+        !goal.fields["ownerId"] ? { ...goal, fields: { ...goal.fields, ownerId: userId } } : goal,
+      );
+      writeLocalGoals(goals);
     }
     setGuestApplianceCount(0);
   }, [userId]);
+
+  const useAccountOnly = useCallback(() => {
+    if (!userId || !accountAppliancesLoaded) return;
+    clearLocalAppliances();
+    writeLocalGoals(
+      readLocalGoals().filter(
+        (goal) => typeof goal.fields["ownerId"] === "string" && goal.fields["ownerId"].length > 0,
+      ),
+    );
+    dispatch({ type: "replaceGoals", entries: visibleGoals(readLocalGoals(), userId) });
+    setGuestApplianceCount(0);
+  }, [userId, accountAppliancesLoaded]);
 
   const retryAppliances = useCallback(() => setReloadIndex((value) => value + 1), []);
   const recordAiGoalSuggestion = useCallback((suggestion: GoalSuggestionHistory) => {
@@ -478,6 +504,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         applianceSyncError,
         retryAppliances,
         guestApplianceCount,
+        accountApplianceCount,
+        accountAppliancesLoaded,
+        useAccountOnly,
         importingGuestAppliances,
         importGuestAppliances,
         dismissGuestImport,

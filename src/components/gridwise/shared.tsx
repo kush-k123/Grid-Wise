@@ -22,6 +22,7 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import { useCity } from "./city-store";
 import { useAuth } from "./auth-store";
 import { AccountPanel } from "./account-panel";
+import { useWorkspace } from "./workspace-store";
 import { useConsumerTheme } from "./consumer-theme";
 import { AnimatedValueString } from "./consumer-motion";
 import { Button } from "@/components/ui/button";
@@ -118,7 +119,19 @@ export function AppShell({
   const mobileStandalone = useStandaloneMobileMode();
   const landscape = useLandscape();
   const { dataset } = useCity();
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
+  const {
+    appliancesLoading,
+    accountAppliancesLoaded,
+    accountApplianceCount,
+    guestApplianceCount,
+    importingGuestAppliances,
+    importGuestAppliances,
+    dismissGuestImport,
+    useAccountOnly: clearGuestData,
+    applianceSyncError,
+  } = useWorkspace();
+  const [confirmAccountOnly, setConfirmAccountOnly] = useState(false);
   const consumerTheme = useConsumerTheme();
   const reduceMotion = useReducedMotion() ?? false;
   const [pathname] = usePathname();
@@ -227,7 +240,11 @@ export function AppShell({
                 {websiteMenuOpen && (
                   <motion.div
                     className="consumer-website-menu-inner"
-                    initial={reduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: -8, scale: 0.98 }}
+                    initial={
+                      reduceMotion
+                        ? { opacity: 1, y: 0, scale: 1 }
+                        : { opacity: 0, y: -8, scale: 0.98 }
+                    }
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: reduceMotion ? 0 : -6, scale: reduceMotion ? 1 : 0.985 }}
                     transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
@@ -358,6 +375,63 @@ export function AppShell({
           )}
         </header>
         {children}
+        {!engineer && Boolean(user) && accountAppliancesLoaded && guestApplianceCount > 0 && (
+          <Dialog open onOpenChange={() => undefined}>
+            <DialogContent className={consumerTheme.dialogClassName}>
+              <DialogHeader>
+                <DialogTitle>Choose your appliance list</DialogTitle>
+                <DialogDescription>
+                  This device has {guestApplianceCount} appliance
+                  {guestApplianceCount === 1 ? "" : "s"}; your account has {accountApplianceCount}.
+                </DialogDescription>
+              </DialogHeader>
+              {applianceSyncError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {applianceSyncError}
+                </p>
+              )}
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button variant="outline" onClick={() => setConfirmAccountOnly(true)}>
+                  Use account only
+                </Button>
+                <Button
+                  disabled={importingGuestAppliances}
+                  onClick={() => {
+                    void importGuestAppliances()
+                      .then(dismissGuestImport)
+                      .catch(() => undefined);
+                  }}
+                >
+                  {importingGuestAppliances ? "Importing…" : "Merge both"}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
+        <Dialog open={confirmAccountOnly} onOpenChange={setConfirmAccountOnly}>
+          <DialogContent className={consumerTheme.dialogClassName}>
+            <DialogHeader>
+              <DialogTitle>Delete guest data?</DialogTitle>
+              <DialogDescription>
+                This permanently deletes the appliances and goals saved as a guest in this browser.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirmAccountOnly(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  clearGuestData();
+                  setConfirmAccountOnly(false);
+                }}
+              >
+                Delete guest data
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
         {!engineer && mobileStandalone && !landscape && (
           <nav className="mobile-consumer-nav" aria-label="Consumer navigation">
             {(
@@ -515,11 +589,7 @@ export function Metric({
         {label}
       </div>
       <div className="metric-value">
-        {valueIsNumeric ? (
-          <AnimatedValueString value={prefix} />
-        ) : (
-          value
-        )}{" "}
+        {valueIsNumeric ? <AnimatedValueString value={prefix} /> : value}{" "}
         {suffix && <small>{suffix}</small>}
       </div>
       <div className="metric-foot">
