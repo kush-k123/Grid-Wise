@@ -3181,7 +3181,7 @@ body:has(.mobile-consumer-shell) {
 /* The installed app shows the website layout in landscape; keep it clear of the notch. */
 @media (display-mode: standalone) and (orientation: landscape) {
   body:not(:has(.mobile-consumer-shell)) {
-    background: #15161b;
+    background: var(--background, #101114);
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
   }
@@ -4633,8 +4633,12 @@ body:has(.mobile-consumer-shell) {
 .onboard-footer {
   flex: none;
   padding: 8px 0 0;
+  display: grid;
 }
-.onboard-footer > button {
+.onboard-footer > * {
+  grid-area: 1 / 1;
+}
+.onboard-footer button {
   width: 100%;
   min-height: 54px;
   border: 0;
@@ -4644,10 +4648,10 @@ body:has(.mobile-consumer-shell) {
   font-weight: 800;
   font-size: 16px;
 }
-.onboard-footer > button:disabled {
+.onboard-footer button:disabled {
   opacity: 0.5;
 }
-.onboard-footer > .text-button {
+.onboard-footer .text-button {
   min-height: 44px;
   background: transparent;
   color: var(--foreground);
@@ -7506,5 +7510,15 @@ body:has(.mobile-consumer-shell) {
   }
   .consumer-desktop-shell [data-slot="button"]:hover {
     filter: none;
+  }
+}
+
+/* Phone landscape side strips: left matches the sidebar, right matches the page. */
+@media (orientation: landscape) {
+  html:has(.consumer-desktop-shell) {
+    background: linear-gradient(to right, #15161b 50%, #101114 50%);
+  }
+  html:has(.consumer-desktop-shell) body {
+    background: transparent;
   }
 }

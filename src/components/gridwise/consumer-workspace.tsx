@@ -224,6 +224,8 @@ export function ConsumerOverview() {
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [todayLabel, setTodayLabel] = useState("");
   const reduce = useReducedMotion() ?? false;
+  const [overviewPieReady, setOverviewPieReady] = useState(reduce);
+  const overviewPieWrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setTodayLabel(
       new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(
@@ -280,6 +282,24 @@ export function ConsumerOverview() {
   const rate = electricityRateDetails(state.entries, manualElectricityRate);
   const monthlyCostEstimate = rate.rate > 0 ? total * rate.rate : null;
   const chartMotion = chartPieAnimationProps(reduce);
+  useEffect(() => {
+    const element = overviewPieWrapRef.current;
+    if (reduce || !element || typeof IntersectionObserver === "undefined") {
+      setOverviewPieReady(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.4) {
+          setOverviewPieReady(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.4 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [reduce]);
   const chartDialog = (
     <Dialog open={chartOpen} onOpenChange={setChartOpen}>
       <DialogContent
@@ -892,12 +912,12 @@ export function ConsumerOverview() {
                 </p>
               ) : (
                 <>
-                  <div className="overview-chart-wrap">
+                  <div className="overview-chart-wrap" ref={overviewPieWrapRef}>
                     <div className="pie-total">
                       <strong>{formatKwh(total)}</strong>
                       <span>estimated kWh/mo</span>
                     </div>
-                    <ResponsiveContainer width="100%" height="100%">
+                    {overviewPieReady && <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
                           data={applianceSlices.filter((slice) => slice.kwh > 0)}
@@ -922,7 +942,7 @@ export function ConsumerOverview() {
                         </Pie>
                         <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
                       </PieChart>
-                    </ResponsiveContainer>
+                    </ResponsiveContainer>}
                   </div>
                   <p className="mt-2 text-center text-[10px] text-muted-foreground">
                     Estimates from your usage patterns and saved appliance data
