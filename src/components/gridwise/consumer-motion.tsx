@@ -318,15 +318,17 @@ export function AnimatedNumber({
   format,
   duration = 0.55,
   className,
+  initialValue,
 }: {
   value: number;
   format: NumberFormatter;
   duration?: number;
   className?: string;
+  initialValue?: number;
 }) {
   const reduce = useReducedMotion() ?? false;
-  const [display, setDisplay] = useState(() => format(value));
-  const previous = useRef(value);
+  const [display, setDisplay] = useState(() => format(reduce ? value : (initialValue ?? value)));
+  const previous = useRef(reduce ? value : (initialValue ?? value));
   const formatter = useRef(format);
   formatter.current = format;
 
