@@ -139,8 +139,7 @@
     font-weight: 650;
   }
   ::selection {
-    background: var(--primary);
-    color: var(--primary-foreground);
+    background: color-mix(in srgb, var(--primary) 35%, transparent);
   }
 }
 .brand {
@@ -5868,9 +5867,11 @@ body:has(.mobile-consumer-shell) {
   color: inherit;
   text-decoration: none;
 }
-.gw-landing ::selection {
-  background: rgba(139, 92, 246, 0.32);
-  color: #fff;
+.gw-landing.gw-chrome {
+  display: contents;
+}
+.landing.judges-page {
+  background: #090a10;
 }
 .gw-landing a:focus-visible,
 .gw-landing button:focus-visible {

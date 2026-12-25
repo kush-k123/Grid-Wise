@@ -44,14 +44,9 @@ const benefits = [
   },
 ] as const;
 
-export function Landing() {
+/** Top bar shared by the home and For Judges pages. `base` points section links at the home page. */
+export function LandingNav({ base = "" }: { base?: string }) {
   const [scrolled, setScrolled] = useState(false);
-  const [installPinned, setInstallPinned] = useState(false);
-  const [installHovered, setInstallHovered] = useState(false);
-  const [installHoverSuppressed, setInstallHoverSuppressed] = useState(false);
-  const reduceMotion = useReducedMotion() ?? false;
-
-  const installOpen = installPinned || (installHovered && !installHoverSuppressed);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -59,6 +54,37 @@ export function Landing() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  return (
+    <header className={`gw-nav-shell${scrolled ? " is-scrolled" : ""}`}>
+      <nav className="gw-nav" aria-label="Landing navigation">
+        <Brand />
+        <div className="gw-nav-links">
+          <a className="gw-nav-link gw-nav-link-secondary" href={`${base}#about`}>
+            About
+          </a>
+          <a className="gw-nav-link gw-nav-link-secondary" href={`${base}#how-it-works`}>
+            How It Works
+          </a>
+          <a className="gw-nav-link" href={`${base}#install`}>
+            Install
+          </a>
+          <Link className="gw-nav-link gw-nav-signin" to="/judges">
+            For Judges
+          </Link>
+        </div>
+      </nav>
+    </header>
+  );
+}
+
+export function Landing() {
+  const [installPinned, setInstallPinned] = useState(false);
+  const [installHovered, setInstallHovered] = useState(false);
+  const [installHoverSuppressed, setInstallHoverSuppressed] = useState(false);
+  const reduceMotion = useReducedMotion() ?? false;
+
+  const installOpen = installPinned || (installHovered && !installHoverSuppressed);
 
   const fadeUpItem: Variants = {
     hidden: { opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 12 },
@@ -105,25 +131,7 @@ export function Landing() {
 
   return (
     <main className="gw-landing">
-      <header className={`gw-nav-shell${scrolled ? " is-scrolled" : ""}`}>
-        <nav className="gw-nav" aria-label="Landing navigation">
-          <Brand />
-          <div className="gw-nav-links">
-            <a className="gw-nav-link gw-nav-link-secondary" href="#about">
-              About
-            </a>
-            <a className="gw-nav-link gw-nav-link-secondary" href="#how-it-works">
-              How It Works
-            </a>
-            <a className="gw-nav-link" href="#install">
-              Install
-            </a>
-            <Link className="gw-nav-link gw-nav-signin" to="/judges">
-              For Judges
-            </Link>
-          </div>
-        </nav>
-      </header>
+      <LandingNav />
 
       <section className="gw-hero" aria-labelledby="gw-hero-title">
         <div className="gw-container gw-hero-layout">

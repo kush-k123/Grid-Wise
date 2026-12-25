@@ -85,14 +85,13 @@ function JudgesPage() {
             <section className="rounded-lg border border-[var(--hero-line)] p-5">
               <h3 className="font-semibold">Application</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
-                React 19, TypeScript, TanStack Start and Router, Vite, and Tailwind CSS. Framer
-                Motion supports interface animation.
+                GridWise is built with React 19 and TypeScript on TanStack Start and TanStack Router. Vite handles the build, Tailwind CSS handles styling, and Framer Motion powers interface animations
               </p>
             </section>
             <section className="rounded-lg border border-[var(--hero-line)] p-5">
               <h3 className="font-semibold">AI features</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
-                Appliance photo recognition and savings suggestions are powered by Gemini 2.5 flash
+                Appliance photo recognition and savings suggestions are powered by Gemini 3.5 flash lite
                 and Gemma 4 via Cloudflare Workers, respectively. ChatGPT, Gemini, and Claude are
                 used for development support and code generation. AI suggestions are checked for
                 structure, safety, and relevance.
