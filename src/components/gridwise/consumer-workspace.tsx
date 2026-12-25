@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   ArrowRight,
@@ -48,10 +49,7 @@ import {
   ratedPowerSourceLabel,
 } from "@/data/appliance-rated-power";
 import { operatingAssumption } from "@/data/appliance-assumptions";
-import {
-  compareApplianceUsage,
-  MAX_USAGE_HISTORY_CHARS,
-} from "@/data/appliance-usage-history";
+import { compareApplianceUsage, MAX_USAGE_HISTORY_CHARS } from "@/data/appliance-usage-history";
 import {
   applianceMonthlyKwh,
   applianceNeedsUsage,
@@ -68,6 +66,7 @@ import {
   type SavingsSuggestion,
 } from "@/data/savings-suggestions";
 import { getSavingsSuggestions } from "@/lib/savings-suggestions.functions";
+import { scheduleAcceptedSuggestionRemoval } from "@/data/accepted-suggestion-timer";
 import { APPLIANCE_COLOR_PALETTE, resolveApplianceColors } from "@/data/appliance-colors";
 import {
   ConsumerCard,
@@ -238,10 +237,7 @@ export function ConsumerOverview() {
     [state.entries],
   );
   const estimated = appliances.filter((appliance) => applianceMonthlyKwh(appliance) !== null);
-  const overviewApplianceColors = useMemo(
-    () => applianceBreakdownColors(appliances),
-    [appliances],
-  );
+  const overviewApplianceColors = useMemo(() => applianceBreakdownColors(appliances), [appliances]);
   const applianceSlices = estimated.map((appliance) => ({
     id: appliance.id,
     name: appliance.name,
@@ -290,7 +286,7 @@ export function ConsumerOverview() {
     }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.4) {
+        if (entry?.isIntersecting && entry.intersectionRatio >= 0.4) {
           setOverviewPieReady(true);
           observer.disconnect();
         }
@@ -840,9 +836,7 @@ export function ConsumerOverview() {
                 description={`${appliances.length} in your home`}
                 action={
                   <Button asChild size="sm" variant="outline">
-                    <Link to="/consumer/appliances">
-                      View all
-                    </Link>
+                    <Link to="/consumer/appliances">View all</Link>
                   </Button>
                 }
               />
@@ -917,41 +911,41 @@ export function ConsumerOverview() {
                       <strong>{formatKwh(total)}</strong>
                       <span>estimated kWh/mo</span>
                     </div>
-                    {overviewPieReady && <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={applianceSlices.filter((slice) => slice.kwh > 0)}
-                          dataKey="kwh"
-                          nameKey="name"
-                          innerRadius={0}
-                          outerRadius={80}
-                          paddingAngle={0}
-                          stroke="none"
-                          minAngle={1}
-                          {...chartMotion}
-                        >
-                          {applianceSlices.map((appliance) => (
-                            <Cell
-                              key={appliance.id}
-                              fill={
-                                overviewApplianceColors.get(appliance.id) ??
-                                APPLIANCE_COLOR_PALETTE[0]
-                              }
-                            />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
-                      </PieChart>
-                    </ResponsiveContainer>}
+                    {overviewPieReady && (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={applianceSlices.filter((slice) => slice.kwh > 0)}
+                            dataKey="kwh"
+                            nameKey="name"
+                            innerRadius={0}
+                            outerRadius={80}
+                            paddingAngle={0}
+                            stroke="none"
+                            minAngle={1}
+                            {...chartMotion}
+                          >
+                            {applianceSlices.map((appliance) => (
+                              <Cell
+                                key={appliance.id}
+                                fill={
+                                  overviewApplianceColors.get(appliance.id) ??
+                                  APPLIANCE_COLOR_PALETTE[0]
+                                }
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(value) => `${formatKwh(Number(value))} kWh`} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    )}
                   </div>
                   <p className="mt-2 text-center text-[10px] text-muted-foreground">
                     Estimates from your usage patterns and saved appliance data
                   </p>
                   <div className="pie-legend">
                     {applianceSlices.slice(0, 4).map((appliance) => (
-                      <div
-                        key={appliance.id}
-                      >
+                      <div key={appliance.id}>
                         <i
                           style={{
                             background:
@@ -973,9 +967,7 @@ export function ConsumerOverview() {
                 description="Progress on your saved goals"
                 action={
                   <Button asChild size="sm" variant="outline">
-                    <Link to="/consumer/goals">
-                      See all
-                    </Link>
+                    <Link to="/consumer/goals">See all</Link>
                   </Button>
                 }
               />
@@ -1066,22 +1058,14 @@ export function AppliancePage({ embedded = false }: { embedded?: boolean }) {
   const mobileStandalone = useStandaloneMobileMode();
   const landscape = useLandscape();
   const { user } = useAuth();
-  const {
-    state,
-    appliancesLoading,
-    applianceSyncError,
-    retryAppliances,
-    manualElectricityRate,
-  } = useWorkspace();
+  const { state, appliancesLoading, applianceSyncError, retryAppliances, manualElectricityRate } =
+    useWorkspace();
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<"new" | WorkspaceEntry | null>(null);
   const [checkin, setCheckin] = useState<WorkspaceEntry | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const appliances = state.entries.filter((e) => e.kind === "appliance");
-  const applianceColors = useMemo(
-    () => applianceBreakdownColors(appliances),
-    [appliances],
-  );
+  const applianceColors = useMemo(() => applianceBreakdownColors(appliances), [appliances]);
   const applianceTotalKwh = totalMonthlyKwh(appliances);
   const electricityRate = electricityRateDetails(state.entries, manualElectricityRate).rate;
   const filtered = appliances.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()));
@@ -1351,10 +1335,7 @@ export function BreakdownPage() {
     .sort((a, b) => b.energy.kwh - a.energy.kwh);
   const missing = appliances.filter((appliance) => applianceMonthlyKwh(appliance) === null);
   const total = rows.reduce((sum, row) => sum + row.energy.kwh, 0);
-  const applianceColors = useMemo(
-    () => applianceBreakdownColors(appliances),
-    [appliances],
-  );
+  const applianceColors = useMemo(() => applianceBreakdownColors(appliances), [appliances]);
   const pieMotion = chartPieAnimationProps(reduce);
   return (
     <AppShell mode="consumer" title="Energy Breakdown">
@@ -1587,6 +1568,24 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
   const savedIds = new Set(
     goals.map((goal) => goal.fields["suggestionId"]).filter((id): id is string => Boolean(id)),
   );
+  const [recentlySavedIds, setRecentlySavedIds] = useState<string[]>([]);
+  const knownSavedIds = useRef<Set<string> | null>(null);
+  const reduceMotion = useReducedMotion() ?? false;
+  const savedKey = [...savedIds].sort().join("|");
+  useEffect(() => {
+    const ids = savedKey ? savedKey.split("|") : [];
+    if (knownSavedIds.current === null) {
+      knownSavedIds.current = new Set(ids);
+      return;
+    }
+    const added = ids.filter((id) => !knownSavedIds.current?.has(id));
+    knownSavedIds.current = new Set(ids);
+    if (!added.length || reduceMotion) return;
+    setRecentlySavedIds((current) => [...new Set([...current, ...added])]);
+    scheduleAcceptedSuggestionRemoval(added, (expired) => {
+      setRecentlySavedIds((current) => current.filter((id) => !expired.includes(id)));
+    });
+  }, [savedKey, reduceMotion]);
   const rate = electricityRateDetails(state.entries, manualElectricityRate);
   const requestPayload = useMemo(
     () => eligibleAppliances.map(sanitizeSavingsAppliancePayload),
@@ -1726,6 +1725,13 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
               <p className="mb-4 text-xs text-muted-foreground">
                 Estimated at ${rate.rate.toFixed(2)}/kWh
               </p>
+            ) : suggestions.every((suggestion) => savedIds.has(suggestion.id)) &&
+              !suggestions.some((suggestion) => recentlySavedIds.includes(suggestion.id)) ? (
+              <EmptyState
+                icon={Check}
+                title="All suggestions added"
+                description="You’ve added every available savings suggestion to your goals."
+              />
             ) : (
               <p className="mb-5 text-[11px] leading-5 text-muted-foreground">
                 Showing up to the top 5 goals ranked by estimated dollar savings and low effort.
@@ -1783,82 +1789,109 @@ export function SavingsPage({ embedded = false }: { embedded?: boolean }) {
                   {suggestions.map((suggestion, index) => {
                     const saved = savedIds.has(suggestion.id);
                     return (
-                      <ConsumerStaggerItem key={suggestion.id} className="saving-card">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="saving-icon">
-                            <Lightbulb size={18} />
-                          </div>
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            <span className={suggestion.impact === "High" ? "badge good" : "badge"}>
-                              {suggestion.impact} impact
-                            </span>
-                            <span className={suggestion.effort === "Low" ? "badge good" : "badge"}>
-                              {suggestion.effort} effort
-                            </span>
-                          </div>
-                        </div>
-                        <h3>{suggestion.title}</h3>
-                        <p>
-                          {suggestion.detail}
-                          <span className="mt-2 block text-[10px]">
-                            For {suggestion.applianceName} · {suggestion.confidence}
-                          </span>
-                        </p>
-                        <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-[11px] leading-4 text-muted-foreground">
-                          {suggestion.rationale}
-                        </p>
-                        {mobileStandalone && (
-                          <details className="mobile-suggestion-details">
-                            <summary>Assumptions and calculation</summary>
-                            <p>{suggestion.assumption}</p>
-                            <p>
-                              {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo × $
-                              {suggestion.electricityRate.toFixed(3)}/kWh ={" "}
-                              {formatSavingsCost(suggestion.monthlyCostSaved)}/mo estimated.
-                            </p>
-                          </details>
-                        )}
-                        <div className="saving-bottom flex-wrap items-start gap-4">
-                          <div className="min-w-0 flex-1">
-                            <span className="block text-xs font-medium">Estimated savings</span>
-                            <span className="mt-1 block text-sm font-medium tabular-nums">
-                              {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
-                              {formatSavingsCost(suggestion.annualCostSaved)}/yr
-                            </span>
-                            <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
-                              {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo · rate $
-                              {suggestion.electricityRate.toFixed(3)}/kWh (
-                              {suggestion.rateSource === "bill"
-                                ? "your bill"
-                                : suggestion.rateSource === "manual"
-                                  ? "your rate"
-                                  : "default estimate"})
-                            </span>
-                            <span className="mt-2 block text-[10px] leading-4 text-muted-foreground">
-                              {suggestion.assumption}
-                            </span>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant={saved ? "secondary" : "default"}
-                            className="shrink-0"
-                            disabled={saved || savingId === suggestion.id}
-                            onClick={() => void saveToGoals(suggestion)}
+                      <AnimatePresence key={suggestion.id}>
+                        {(!saved || recentlySavedIds.includes(suggestion.id)) && (
+                          <motion.div
+                            layout
+                            initial={false}
+                            animate={{ opacity: 1 }}
+                            exit={{
+                              opacity: 0,
+                              height: 0,
+                              margin: 0,
+                              paddingTop: 0,
+                              paddingBottom: 0,
+                            }}
+                            transition={{ duration: reduceMotion ? 0 : 0.25 }}
                           >
-                            {saved ? (
-                              <>
-                                <Check />
-                                Saved
-                              </>
-                            ) : (
-                              <>
-                                <Target />
-                                Save to goals
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      </ConsumerStaggerItem>
+                            <ConsumerStaggerItem className="saving-card">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="saving-icon">
+                                  <Lightbulb size={18} />
+                                </div>
+                                <div className="flex flex-wrap justify-end gap-1.5">
+                                  <span
+                                    className={
+                                      suggestion.impact === "High" ? "badge good" : "badge"
+                                    }
+                                  >
+                                    {suggestion.impact} impact
+                                  </span>
+                                  <span
+                                    className={suggestion.effort === "Low" ? "badge good" : "badge"}
+                                  >
+                                    {suggestion.effort} effort
+                                  </span>
+                                </div>
+                              </div>
+                              <h3>{suggestion.title}</h3>
+                              <p>
+                                {suggestion.detail}
+                                <span className="mt-2 block text-[10px]">
+                                  For {suggestion.applianceName} · {suggestion.confidence}
+                                </span>
+                              </p>
+                              <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-[11px] leading-4 text-muted-foreground">
+                                {suggestion.rationale}
+                              </p>
+                              {mobileStandalone && (
+                                <details className="mobile-suggestion-details">
+                                  <summary>Assumptions and calculation</summary>
+                                  <p>{suggestion.assumption}</p>
+                                  <p>
+                                    {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo × $
+                                    {suggestion.electricityRate.toFixed(3)}/kWh ={" "}
+                                    {formatSavingsCost(suggestion.monthlyCostSaved)}/mo estimated.
+                                  </p>
+                                </details>
+                              )}
+                              <div className="saving-bottom flex-wrap items-start gap-4">
+                                <div className="min-w-0 flex-1">
+                                  <span className="block text-xs font-medium">
+                                    Estimated savings
+                                  </span>
+                                  <span className="mt-1 block text-sm font-medium tabular-nums">
+                                    {formatSavingsCost(suggestion.monthlyCostSaved)}/mo ·{" "}
+                                    {formatSavingsCost(suggestion.annualCostSaved)}/yr
+                                  </span>
+                                  <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
+                                    {formatSavingsKwh(suggestion.monthlyKwhSaved)} kWh/mo · rate $
+                                    {suggestion.electricityRate.toFixed(3)}/kWh (
+                                    {suggestion.rateSource === "bill"
+                                      ? "your bill"
+                                      : suggestion.rateSource === "manual"
+                                        ? "your rate"
+                                        : "default estimate"}
+                                    )
+                                  </span>
+                                  <span className="mt-2 block text-[10px] leading-4 text-muted-foreground">
+                                    {suggestion.assumption}
+                                  </span>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  variant={saved ? "secondary" : "default"}
+                                  className="shrink-0"
+                                  disabled={saved || savingId === suggestion.id}
+                                  onClick={() => void saveToGoals(suggestion)}
+                                >
+                                  {saved ? (
+                                    <>
+                                      <Check />
+                                      Saved
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Target />
+                                      Save to goals
+                                    </>
+                                  )}
+                                </Button>
+                              </div>
+                            </ConsumerStaggerItem>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     );
                   })}
                 </ConsumerStagger>

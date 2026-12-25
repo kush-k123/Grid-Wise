@@ -25,7 +25,7 @@ City search and public map/weather requests do not need API keys. Generated Lova
 - Consumer records and manually authored engineering records are session-only; refreshing clears them.
 - City search uses GeoNames through Open-Meteo geocoding.
 - Map views use OpenStreetMap's public map API, bounded neighborhood requests, real building footprints, streets and publicly mapped power infrastructure. They are not a complete utility grid or a whole-city utility model.
-- Both 2D and 3D share the same projected geographic geometry. Unmapped heights and pitched roofs are estimates, not exact architectural reconstructions.
+- Projected geographic geometry is shown in 2D.
 - Forecast context comes from Open-Meteo; it is not a utility load measurement, outage prediction, flood assessment, or simulation result.
 - Public APIs can rate-limit requests or omit data. API source status is shown in the app.
 - The house model for manually entered residential assets is Kenney CC0; license credit is in `src/assets/models/CREDITS.md`.

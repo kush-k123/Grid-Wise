@@ -31,7 +31,14 @@ function JudgesPage() {
           </h2>
           <div className="mt-4 flex min-h-52 flex-col items-center justify-center rounded-lg border border-[var(--hero-line)] bg-[color-mix(in_oklch,var(--hero)_94%,var(--primary))] p-6 text-center sm:min-h-72">
             <Play aria-hidden="true" className="mb-3 text-primary" size={30} />
-            <p className="font-medium">Video coming soon</p>
+            <a
+              className="inline-flex items-center gap-2 font-medium text-primary hover:underline"
+              href="https://www.youtube.com/watch?v=Mx-znC5N5pc"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Watch the demo <ExternalLink size={14} />
+            </a>
           </div>
         </section>
 
@@ -50,9 +57,9 @@ function JudgesPage() {
             <div className="rounded-lg border border-[var(--hero-line)] p-5">
               <h3 className="font-semibold">City and grid exploration</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
-                Search for a city, inspect available mapped buildings and electrical features in 2D
-                or 3D, edit network records, and view user-authored scenarios and illustrative
-                connections. Public map coverage can be incomplete; this is not a live grid model.
+                Search for a city, inspect available mapped buildings and electrical features, edit
+                network records, and view user-authored scenarios and illustrative connections.
+                Public map coverage can be incomplete; this is not a live grid model.
               </p>
             </div>
           </div>
@@ -95,8 +102,7 @@ function JudgesPage() {
               <h3 className="font-semibold">Data and visualization</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
                 ENERGY STAR public product catalogs support model lookups. OpenStreetMap supplies
-                mapped city features; Open-Meteo provides city search and weather context. Three.js
-                and React Three Fiber render the 3D city view.
+                mapped city features; Open-Meteo provides city search and weather context.
               </p>
             </section>
             <section className="rounded-lg border border-[var(--hero-line)] p-5 sm:col-span-2">

@@ -1,8 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from "react";
-import { ClientOnly } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
 import {
   ArrowRight,
-  Box,
   Cpu,
   FileText,
   Gauge,
@@ -29,7 +27,6 @@ import { CityScenarios } from "./city-scenarios";
 import { ScenarioImpactPanel } from "./scenario-impact";
 import { ScenarioSelector } from "./scenario-selector";
 import { EngineeringOverviewAnalysis } from "./engineering-overview-analysis";
-const UserGridScene = lazy(() => import("./user-grid-scene"));
 export function EngineeringWorkspace({
   type = "overview",
 }: {
@@ -55,7 +52,6 @@ export function EngineeringWorkspace({
   );
   const [dialog, setDialog] = useState<EntryKind | WorkspaceEntry | null>(null);
   const [selected, setSelected] = useState<WorkspaceEntry | null>(null);
-  const [view, setView] = useState(type === "city" ? "3D" : "2D");
   const [zoom, setZoom] = useState(1);
   const title =
     type === "city"
@@ -133,7 +129,7 @@ export function EngineeringWorkspace({
           )}
         </div>
         {dataset && networkView === "mapped" ? (
-          <CityMap key={`${dataset.loadedAt}-${type}`} initial3D={type === "city"} />
+          <CityMap key={`${dataset.loadedAt}-${type}`} />
         ) : (
           <div className="workspace">
             <section className="network-work network-grid">
@@ -193,205 +189,169 @@ export function EngineeringWorkspace({
                           Reset
                         </Button>
                       )}
-                      <Button
-                        variant={view === "2D" ? "secondary" : "ghost"}
-                        size="sm"
-                        onClick={() => setView("2D")}
-                      >
-                        2D
-                      </Button>
-                      <Button
-                        variant={view === "3D" ? "secondary" : "ghost"}
-                        size="sm"
-                        onClick={() => setView("3D")}
-                      >
-                        3D
-                      </Button>
                     </div>
                   </div>
-                  {view === "3D" ? (
-                    <ClientOnly
-                      fallback={<p className="p-10 text-muted-foreground">Loading view…</p>}
+                  <svg
+                    viewBox={`0 0 1050 ${height}`}
+                    className="network-svg"
+                    aria-label="Your grid power-flow diagram"
+                  >
+                    <g
+                      transform={`translate(${525 - 525 * zoom} ${height / 2 - (height / 2) * zoom}) scale(${zoom})`}
                     >
-                      <Suspense
-                        fallback={<p className="p-10 text-muted-foreground">Loading view…</p>}
-                      >
-                        <UserGridScene
-                          assets={assets}
-                          connections={connections}
-                          visualState={visualState}
-                          onSelect={setSelected}
-                        />
-                      </Suspense>
-                    </ClientOnly>
-                  ) : (
-                    <svg
-                      viewBox={`0 0 1050 ${height}`}
-                      className="network-svg"
-                      aria-label="Your grid power-flow diagram"
-                    >
-                      <g
-                        transform={`translate(${525 - 525 * zoom} ${height / 2 - (height / 2) * zoom}) scale(${zoom})`}
-                      >
-                        {connections.map((c) => {
-                          const i = assets.findIndex((a) => a.id === c.fields["from"]);
-                          const j = assets.findIndex((a) => a.id === c.fields["to"]);
-                          if (i < 0 || j < 0) return null;
-                          const from = position(i);
-                          const to = position(j);
-                          const state = visualState.lines[c.id];
-                          if (!state) return null;
-                          const presentation = gridLinePresentation(state);
-                          const status = state.status;
-                          const hasFlow = presentation.effect === "flow";
-                          const { start, end } = orientedFlowEndpoints(state, from, to);
-                          const angle =
-                            (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
-                          const midX = (start.x + end.x) / 2;
-                          const midY = (start.y + end.y) / 2;
-                          const route =
-                            state.flowFromId && state.flowToId
-                              ? `${assets.find((a) => a.id === state.flowFromId)?.name ?? state.flowFromId} → ${assets.find((a) => a.id === state.flowToId)?.name ?? state.flowToId}`
-                              : "";
-                          const flowDetail =
-                            presentation.effect === "outage"
-                              ? "out of service"
-                              : hasFlow
-                                ? `${state.magnitudeMw.toFixed(2)} MW ${route}${state.ratingMw !== null ? ` of ${state.ratingMw} MW` : ""}${state.loadingPct !== null ? ` (${state.loadingPct.toFixed(1)}% loaded)` : ""}`
-                                : "no calculated flow";
-                          const lineClass = presentation.effect;
-                          return (
-                            <g
-                              key={c.id}
-                              className={`network-edge ${hasFlow ? "has-flow" : "no-flow-edge"}`}
+                      {connections.map((c) => {
+                        const i = assets.findIndex((a) => a.id === c.fields["from"]);
+                        const j = assets.findIndex((a) => a.id === c.fields["to"]);
+                        if (i < 0 || j < 0) return null;
+                        const from = position(i);
+                        const to = position(j);
+                        const state = visualState.lines[c.id];
+                        if (!state) return null;
+                        const presentation = gridLinePresentation(state);
+                        const status = state.status;
+                        const hasFlow = presentation.effect === "flow";
+                        const { start, end } = orientedFlowEndpoints(state, from, to);
+                        const angle =
+                          (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+                        const midX = (start.x + end.x) / 2;
+                        const midY = (start.y + end.y) / 2;
+                        const route =
+                          state.flowFromId && state.flowToId
+                            ? `${assets.find((a) => a.id === state.flowFromId)?.name ?? state.flowFromId} → ${assets.find((a) => a.id === state.flowToId)?.name ?? state.flowToId}`
+                            : "";
+                        const flowDetail =
+                          presentation.effect === "outage"
+                            ? "out of service"
+                            : hasFlow
+                              ? `${state.magnitudeMw.toFixed(2)} MW ${route}${state.ratingMw !== null ? ` of ${state.ratingMw} MW` : ""}${state.loadingPct !== null ? ` (${state.loadingPct.toFixed(1)}% loaded)` : ""}`
+                              : "no calculated flow";
+                        const lineClass = presentation.effect;
+                        return (
+                          <g
+                            key={c.id}
+                            className={`network-edge ${hasFlow ? "has-flow" : "no-flow-edge"}`}
+                            data-line-id={c.id}
+                            data-status={status}
+                            data-has-flow={String(hasFlow)}
+                            data-flow-direction={state.direction}
+                            data-flow-from-id={state.flowFromId ?? ""}
+                            data-flow-to-id={state.flowToId ?? ""}
+                            data-tone={presentation.tone}
+                            data-animated={String(presentation.animated)}
+                          >
+                            <title>{`${c.name}: ${flowDetail}`}</title>
+                            <line
+                              x1={start.x}
+                              y1={start.y}
+                              x2={end.x}
+                              y2={end.y}
+                              className={`network-line ${lineClass} status-${status}`}
                               data-line-id={c.id}
                               data-status={status}
-                              data-has-flow={String(hasFlow)}
+                              data-flow-mw={state.flowMw.toFixed(3)}
+                              data-flow-magnitude-mw={state.magnitudeMw.toFixed(3)}
                               data-flow-direction={state.direction}
+                              data-has-flow={String(hasFlow)}
                               data-flow-from-id={state.flowFromId ?? ""}
                               data-flow-to-id={state.flowToId ?? ""}
-                              data-tone={presentation.tone}
-                              data-animated={String(presentation.animated)}
-                            >
-                              <title>{`${c.name}: ${flowDetail}`}</title>
-                              <line
-                                x1={start.x}
-                                y1={start.y}
-                                x2={end.x}
-                                y2={end.y}
-                                className={`network-line ${lineClass} status-${status}`}
-                                data-line-id={c.id}
-                                data-status={status}
-                                data-flow-mw={state.flowMw.toFixed(3)}
-                                data-flow-magnitude-mw={state.magnitudeMw.toFixed(3)}
-                                data-flow-direction={state.direction}
-                                data-has-flow={String(hasFlow)}
-                                data-flow-from-id={state.flowFromId ?? ""}
-                                data-flow-to-id={state.flowToId ?? ""}
-                                data-rating-mw={state.ratingMw ?? ""}
-                                data-loading-pct={
-                                  state.loadingPct === null ? "" : state.loadingPct.toFixed(1)
-                                }
-                                data-flow-animation-sec={
-                                  state.animationDurationSec === null
-                                    ? ""
-                                    : state.animationDurationSec.toFixed(2)
-                                }
-                                style={{
-                                  strokeWidth: state.strokeWidth,
-                                  opacity: presentation.opacity,
-                                  animationDuration:
-                                    state.animationDurationSec !== null
-                                      ? `${state.animationDurationSec}s`
-                                      : undefined,
-                                }}
-                              />
-                              {hasFlow && (
-                                <polygon
-                                  className={`network-flow-arrow status-${status}`}
-                                  points="-5,-4 6,0 -5,4"
-                                  transform={`translate(${midX} ${midY}) rotate(${angle})`}
-                                  aria-hidden="true"
-                                />
-                              )}
-                            </g>
-                          );
-                        })}
-                        {assets.map((a, i) => {
-                          const p = position(i);
-                          const node = visualState.nodes[a.id];
-                          const status = node?.status ?? "idle";
-                          const detail = node?.detail ?? "No calculated status";
-                          return (
-                            <g
-                              key={a.id}
-                              className={`grid-node status-${status}`}
-                              role="button"
-                              tabIndex={0}
-                              aria-label={`Inspect ${a.name}: ${detail}`}
-                              data-status={status}
-                              transform={`translate(${p.x} ${p.y})`}
-                              onClick={() => setSelected(a)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") setSelected(a);
+                              data-rating-mw={state.ratingMw ?? ""}
+                              data-loading-pct={
+                                state.loadingPct === null ? "" : state.loadingPct.toFixed(1)
+                              }
+                              data-flow-animation-sec={
+                                state.animationDurationSec === null
+                                  ? ""
+                                  : state.animationDurationSec.toFixed(2)
+                              }
+                              style={{
+                                strokeWidth: state.strokeWidth,
+                                opacity: presentation.opacity,
+                                animationDuration:
+                                  state.animationDurationSec !== null
+                                    ? `${state.animationDurationSec}s`
+                                    : undefined,
                               }}
-                            >
-                              <title>{detail}</title>
-                              <rect
-                                x="-110"
-                                y="-25"
-                                width="220"
-                                height="100"
-                                fill="transparent"
-                                pointerEvents="all"
+                            />
+                            {hasFlow && (
+                              <polygon
+                                className={`network-flow-arrow status-${status}`}
+                                points="-5,-4 6,0 -5,4"
+                                transform={`translate(${midX} ${midY}) rotate(${angle})`}
+                                aria-hidden="true"
                               />
-                              <circle className="node-ring" r="19" />
-                              <circle className="node-center" r="6" />
-                              <text textAnchor="middle" y="42" className="node-label">
-                                {a.name.length > 30 ? `${a.name.slice(0, 27)}…` : a.name}
-                              </text>
-                              <text textAnchor="middle" y="58" className="node-sub">
-                                {a.fields["type"]}
-                              </text>
-                            </g>
-                          );
-                        })}
-                      </g>
-                    </svg>
-                  )}
+                            )}
+                          </g>
+                        );
+                      })}
+                      {assets.map((a, i) => {
+                        const p = position(i);
+                        const node = visualState.nodes[a.id];
+                        const status = node?.status ?? "idle";
+                        const detail = node?.detail ?? "No calculated status";
+                        return (
+                          <g
+                            key={a.id}
+                            className={`grid-node status-${status}`}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Inspect ${a.name}: ${detail}`}
+                            data-status={status}
+                            transform={`translate(${p.x} ${p.y})`}
+                            onClick={() => setSelected(a)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") setSelected(a);
+                            }}
+                          >
+                            <title>{detail}</title>
+                            <rect
+                              x="-110"
+                              y="-25"
+                              width="220"
+                              height="100"
+                              fill="transparent"
+                              pointerEvents="all"
+                            />
+                            <circle className="node-ring" r="19" />
+                            <circle className="node-center" r="6" />
+                            <text textAnchor="middle" y="42" className="node-label">
+                              {a.name.length > 30 ? `${a.name.slice(0, 27)}…` : a.name}
+                            </text>
+                            <text textAnchor="middle" y="58" className="node-sub">
+                              {a.fields["type"]}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </g>
+                  </svg>
                   <div className="network-controls">
-                    {view === "2D" && (
-                      <>
-                        <Button
-                          variant="secondary"
-                          size="icon"
-                          aria-label="Zoom in"
-                          title="Zoom in"
-                          onClick={() => setZoom((z) => Math.min(2, z + 0.2))}
-                        >
-                          <Plus />
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="icon"
-                          aria-label="Zoom out"
-                          title="Zoom out"
-                          onClick={() => setZoom((z) => Math.max(0.5, z - 0.2))}
-                        >
-                          <Minus />
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="icon"
-                          aria-label="Reset view"
-                          title="Reset view"
-                          onClick={() => setZoom(1)}
-                        >
-                          <RotateCcw />
-                        </Button>
-                      </>
-                    )}
-                    <span className="badge bg-card">{view}</span>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      aria-label="Zoom in"
+                      title="Zoom in"
+                      onClick={() => setZoom((z) => Math.min(2, z + 0.2))}
+                    >
+                      <Plus />
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      aria-label="Zoom out"
+                      title="Zoom out"
+                      onClick={() => setZoom((z) => Math.max(0.5, z - 0.2))}
+                    >
+                      <Minus />
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      aria-label="Reset view"
+                      title="Reset view"
+                      onClick={() => setZoom(1)}
+                    >
+                      <RotateCcw />
+                    </Button>
                   </div>
                   <div className="network-legend" aria-label="Calculated flow legend">
                     <span>
@@ -602,7 +562,7 @@ export function ScenarioPage() {
           kind="scenario"
           icon={Gauge}
           title="Your scenarios"
-          description="Supported types change loads, generation, storage or lines in the lossless DC calculation. Transformer overload and Other have no electrical model yet and leave the grid unchanged. Compare results in Power Flow and the 2D / 3D Network editor."
+          description="Supported types change loads, generation, storage or lines in the lossless DC calculation. Transformer overload and Other have no electrical model yet and leave the grid unchanged. Compare results in Power Flow and the Network editor."
         />
         <CityScenarios />
       </div>

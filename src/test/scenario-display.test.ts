@@ -93,6 +93,14 @@ describe("Active diagram scenarios", () => {
     expect(scenarioDisplay(flow, undefined).flow.paths).toEqual(flow.paths);
     expect(cityScenarios([scenario("Heat wave")], 2)).toEqual([]);
   });
+  it("lists a global scenario in each city", () => {
+    const global = {
+      ...scenario("Heat wave"),
+      fields: { ...scenario("Heat wave").fields, global: "true", scope: "all" },
+    };
+    expect(cityScenarios([global], 1)).toEqual([global]);
+    expect(selectedCityScenario([global], 2, global.id)).toEqual(global);
+  });
   it("intensity edits update the effect and clamp out-of-range values", () => {
     expect(scenarioDisplay(flow, scenario("Generator outage", "25")).disabled).toBe(1);
     expect(scenarioDisplay(flow, scenario("Generator outage", "200")).disabled).toBe(4);

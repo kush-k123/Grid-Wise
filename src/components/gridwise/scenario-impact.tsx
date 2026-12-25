@@ -102,7 +102,7 @@ export function ScenarioImpactPanel() {
             <Button asChild variant="outline" size="sm">
               <Link to="/engineer">
                 <Network />
-                Open 2D / 3D network
+                Open network
               </Link>
             </Button>
           </div>

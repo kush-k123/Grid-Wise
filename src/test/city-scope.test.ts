@@ -9,10 +9,7 @@ import {
 import { validateGridEntries } from "@/data/grid-validation";
 import type { WorkspaceEntry } from "@/data/workspace";
 
-const asset = (
-  id: string,
-  fields: Record<string, string> = {},
-): WorkspaceEntry => ({
+const asset = (id: string, fields: Record<string, string> = {}): WorkspaceEntry => ({
   id,
   kind: "asset",
   name: id,
@@ -46,9 +43,16 @@ describe("consistent city scope", () => {
   });
 
   it("filters entries to the active city and preserves unscoped legacy entries only without a city", () => {
-    const entries = [cityA, cityB, legacy];
-    expect(filterEntriesForCity(entries, "7").map((e) => e.id)).toEqual(["a"]);
-    expect(filterEntriesForCity(entries, null).map((e) => e.id)).toEqual(["legacy"]);
+    const global = {
+      id: "global",
+      kind: "scenario" as const,
+      name: "Global",
+      fields: { global: "true" },
+    };
+    const entries = [cityA, cityB, legacy, global];
+    expect(filterEntriesForCity(entries, "7").map((e) => e.id)).toEqual(["a", "global"]);
+    expect(filterEntriesForCity(entries, null).map((e) => e.id)).toEqual(["legacy", "global"]);
+    expect(eligibleConnectionAssets(entries, "7").map((e) => e.id)).toEqual(["a"]);
   });
 
   it("offers only current-network assets as connection endpoints", () => {
@@ -62,9 +66,7 @@ describe("consistent city scope", () => {
     expect(validateConnectionEndpoints(entries, "7", "", "a")).toContain("Choose two");
     expect(validateConnectionEndpoints(entries, "7", "a", "a")).toContain("different");
     expect(validateConnectionEndpoints(entries, "7", "a", "b")).toContain("current network");
-    expect(validateConnectionEndpoints(entries, "7", "a", "legacy")).toContain(
-      "current network",
-    );
+    expect(validateConnectionEndpoints(entries, "7", "a", "legacy")).toContain("current network");
     expect(validateConnectionEndpoints([cityA, cityB], "7", "a", "b")).toContain("current network");
     const sameNetworkDifferentCities = [cityA, cityB];
     expect(validateConnectionEndpoints(sameNetworkDifferentCities, null, "a", "b")).toContain(

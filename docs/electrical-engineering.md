@@ -215,7 +215,7 @@ reported separately. Invalid durations/steps fall back to 1 hour and are called 
 assumptions; validation issues are attached to the result. `simulateScenario` does not mutate
 entries and does not accumulate scenario effects across calls.
 
-The 3D city animation is illustrative only and is not an electrical simulation result.
+City map animation is illustrative only and is not an electrical simulation result.
 Scenario calculations are shown in the engineering panels.
 
 ## N-1 security checks

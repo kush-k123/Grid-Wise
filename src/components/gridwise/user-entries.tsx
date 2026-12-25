@@ -143,6 +143,7 @@ export function EntriesList({
                       <Icon size={14} />
                       <span className="min-w-0 break-words">
                         {entry.name}
+                        {entry.fields["global"] === "true" ? " · Global" : ""}
                         {activeScenarioId === entry.id ? " · Active" : ""}
                       </span>
                     </Button>

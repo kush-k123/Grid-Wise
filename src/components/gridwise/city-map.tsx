@@ -1,5 +1,4 @@
-import { lazy, Suspense, memo, useMemo, useRef, useState } from "react";
-import { ClientOnly } from "@tanstack/react-router";
+import { memo, useMemo, useRef, useState } from "react";
 import {
   ExternalLink,
   Minus,
@@ -42,7 +41,6 @@ import {
   providerSource,
   providerSources,
 } from "@/data/power-network";
-const CityMapScene = lazy(() => import("./city-map-scene"));
 function formatFeatureCounts(counts: Record<string, number>) {
   return (
     Object.entries(counts)
@@ -101,21 +99,19 @@ const BuildingLayer = memo(function BuildingLayer({
   );
 });
 
-export function CityMap({ initial3D = false }: { initial3D?: boolean }) {
+export function CityMap() {
   const { dataset } = useCity();
   if (!dataset) return null;
   return (
     <CityElectricityMap
       key={`${dataset.city.id}:${dataset.center.lat}:${dataset.center.lon}`}
       dataset={dataset}
-      initial3D={initial3D}
     />
   );
 }
-function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; initial3D: boolean }) {
+function CityElectricityMap({ dataset }: { dataset: CityDataset }) {
   const { state, activeScenarioId } = useWorkspace();
   const activeScenario = selectedCityScenario(state.entries, dataset.city.id, activeScenarioId);
-  const [view, setView] = useState(initial3D ? "3D" : "2D");
   const [sourceId, setSourceId] = useState("illustrative");
   const [providerName, setProviderName] = useState("");
   const [providerChoice, setProviderChoice] = useState("none");
@@ -125,8 +121,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
   const [playing, setPlaying] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [cameraRevision, setCameraRevision] = useState(0);
-  const [cameraZoom, setCameraZoom] = useState(0);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [selected, setSelected] = useState<CityFeature | null>(null);
   const [layers, setLayers] = useState<Record<string, boolean>>({
@@ -161,7 +155,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
     providerName,
     sourceId,
     layers,
-    view,
     dataset.loadedAt,
     activeScenario,
   ]);
@@ -320,22 +313,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
           )}
         </div>
         <div className="grid-view-tools">
-          <div className="grid-segment" role="group" aria-label="Map view">
-            <Button
-              variant={view === "2D" ? "secondary" : "ghost"}
-              aria-pressed={view === "2D"}
-              onClick={() => setView("2D")}
-            >
-              2D map
-            </Button>
-            <Button
-              variant={view === "3D" ? "secondary" : "ghost"}
-              aria-pressed={view === "3D"}
-              onClick={() => setView("3D")}
-            >
-              3D city
-            </Button>
-          </div>
           {(
             [
               ["roads", "Streets"],
@@ -383,20 +360,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                 available.
               </p>
             </div>
-          ) : view === "3D" ? (
-            <ClientOnly fallback={<p className="p-10">Preparing map…</p>}>
-              <Suspense fallback={<p className="p-10">Preparing map…</p>}>
-                <CityMapScene
-                  key={cameraRevision}
-                  cameraZoom={cameraZoom}
-                  data={dataset}
-                  onSelect={setSelected}
-                  layers={layers}
-                  flow={flow}
-                  playing={playing}
-                />
-              </Suspense>
-            </ClientOnly>
           ) : (
             <svg
               className={`network-svg city-map-svg ${playing ? "" : "map-flow-paused"}`}
@@ -515,9 +478,7 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
               size="icon"
               aria-label="Zoom in"
               title="Zoom in"
-              onClick={() =>
-                view === "2D" ? setZoom((z) => Math.min(5, z + 0.25)) : setCameraZoom((z) => z + 1)
-              }
+              onClick={() => setZoom((z) => Math.min(5, z + 0.25))}
             >
               <Plus />
             </Button>
@@ -526,11 +487,7 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
               size="icon"
               aria-label="Zoom out"
               title="Zoom out"
-              onClick={() =>
-                view === "2D"
-                  ? setZoom((z) => Math.max(0.5, z - 0.25))
-                  : setCameraZoom((z) => z - 1)
-              }
+              onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
             >
               <Minus />
             </Button>
@@ -542,8 +499,6 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
               onClick={() => {
                 setZoom(1);
                 setPan({ x: 0, y: 0 });
-                setCameraZoom(0);
-                setCameraRevision((n) => n + 1);
               }}
             >
               <RotateCcw />
@@ -807,7 +762,7 @@ function CityElectricityMap({ dataset, initial3D }: { dataset: CityDataset; init
                         onClick={() => {
                           setSelected(f);
                           const point = f.points[0];
-                          if (point && view === "2D") {
+                          if (point) {
                             const [x, y] = projectPoint(point, dataset.center);
                             setZoom(2);
                             setPan({ x: -x * 2, y: -y * 2 });

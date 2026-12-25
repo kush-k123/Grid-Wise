@@ -139,7 +139,9 @@ export function scenarioDisplay(flow: IllustrativeFlow, scenario: WorkspaceEntry
 }
 export function cityScenarios(entries: WorkspaceEntry[], cityId: number) {
   return entries.filter(
-    (entry) => entry.kind === "scenario" && entry.fields["cityId"] === String(cityId),
+    (entry) =>
+      entry.kind === "scenario" &&
+      (entry.fields["global"] === "true" || entry.fields["cityId"] === String(cityId)),
   );
 }
 export function selectedCityScenario(

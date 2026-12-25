@@ -46,11 +46,7 @@ const betaDataset: CityDataset = {
   osmTimestamp: "2026-01-01T00:00:00.000Z",
 };
 
-const asset = (
-  id: string,
-  cityId: string,
-  fields: Record<string, string>,
-): WorkspaceEntry => ({
+const asset = (id: string, cityId: string, fields: Record<string, string>): WorkspaceEntry => ({
   id,
   kind: "asset",
   name: id,
@@ -74,6 +70,7 @@ const seedEntries: WorkspaceEntry[] = [
   scenario("a-heat", "100", "Alpha heat", { scope: "city:100" }),
   asset("b-load", "200", { type: "Residential", loadMw: "40" }),
   scenario("b-heat", "200", "Beta heat", { scope: "city:200" }),
+  scenario("global-heat", "100", "Global heat", { global: "true", scope: "all" }),
 ];
 
 function CitySwitcher() {
@@ -129,14 +126,15 @@ describe("city context persistence and scenario lifecycle", () => {
     await waitFor(() => expect(screen.getByTestId("active-city")).toHaveTextContent("Alpha"));
     const select = document.querySelector("#flow-scenario") as HTMLSelectElement;
     await waitFor(() => expect(select.textContent).toContain("Alpha heat"));
+    expect(select.textContent).toContain("Global heat");
     expect(select.textContent).not.toContain("Beta heat");
 
     fireEvent.change(select, { target: { value: "a-heat" } });
     expect(select.value).toBe("a-heat");
     await waitFor(() =>
-      expect(
-        document.querySelector("[data-scenario-impact-summary]")?.textContent,
-      ).toContain("10 → 12 MW"),
+      expect(document.querySelector("[data-scenario-impact-summary]")?.textContent).toContain(
+        "10 → 12 MW",
+      ),
     );
   });
 
@@ -158,9 +156,9 @@ describe("city context persistence and scenario lifecycle", () => {
 
     fireEvent.change(select, { target: { value: "b-heat" } });
     await waitFor(() =>
-      expect(
-        document.querySelector("[data-scenario-impact-summary]")?.textContent,
-      ).toContain("40 → 48 MW"),
+      expect(document.querySelector("[data-scenario-impact-summary]")?.textContent).toContain(
+        "40 → 48 MW",
+      ),
     );
 
     first.unmount();
@@ -169,5 +167,21 @@ describe("city context persistence and scenario lifecycle", () => {
     const reloaded = document.querySelector("#flow-scenario") as HTMLSelectElement;
     await waitFor(() => expect(reloaded.textContent).toContain("Beta heat"));
     expect(reloaded.textContent).not.toContain("Alpha heat");
+  });
+
+  it("keeps an active global scenario selected across city switches and reload", async () => {
+    const first = renderApp();
+    const select = document.querySelector("#flow-scenario") as HTMLSelectElement;
+    await waitFor(() => expect(select.textContent).toContain("Global heat"));
+    fireEvent.change(select, { target: { value: "global-heat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Switch to Beta" }));
+    await waitFor(() => expect(screen.getByTestId("active-city")).toHaveTextContent("Beta"));
+    await waitFor(() => expect(select.value).toBe("global-heat"));
+    expect(select.textContent).toContain("Global heat");
+    first.unmount();
+    renderApp();
+    const reloaded = document.querySelector("#flow-scenario") as HTMLSelectElement;
+    await waitFor(() => expect(reloaded.textContent).toContain("Global heat"));
+    expect(reloaded.value).toBe("");
   });
 });

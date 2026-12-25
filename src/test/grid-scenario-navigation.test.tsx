@@ -10,7 +10,6 @@ import { WorkspaceProvider } from "@/components/gridwise/workspace-store";
 import { createSampleGrid, SAMPLE_PREFIX } from "@/data/sample-grid";
 import { ENGINEER_STORAGE_KEY } from "@/data/workspace-storage";
 import { deriveGridScenario } from "@/data/grid-scenario";
-import type { GridVisualState } from "@/data/grid-visuals";
 import type { WorkspaceEntry } from "@/data/workspace";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -28,26 +27,6 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   ClientOnly: ({ children }: { children?: ReactNode }) => <>{children}</>,
-}));
-
-vi.mock("@/components/gridwise/user-grid-scene", () => ({
-  default: ({ visualState }: { visualState: GridVisualState }) => (
-    <div data-testid="mock-3d-scene">
-      {Object.entries(visualState.lines).map(([id, line]) => (
-        <span
-          key={id}
-          data-testid={`3d-line-${id}`}
-          data-status={line.status}
-          data-flow-mw={line.flowMw.toFixed(3)}
-          data-loading-pct={line.loadingPct === null ? "" : line.loadingPct.toFixed(1)}
-          data-direction={line.direction}
-          data-animation-sec={
-            line.animationDurationSec === null ? "" : line.animationDurationSec.toFixed(2)
-          }
-        />
-      ))}
-    </div>
-  ),
 }));
 
 function PipelineHarness() {
@@ -97,7 +76,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("engineering scenario navigation and visualization pipeline", () => {
-  it("updates calculated scenario impact, 2D and 3D network, resets, and preserves the active scenario across views", async () => {
+  it("updates calculated scenario impact, network, resets, and preserves the active scenario across views", async () => {
     renderHarness();
     await screen.findByRole("button", { name: /Heat wave \+35%/ });
     expect(document.querySelector('[data-metric="Demand"]')).toHaveAttribute(
@@ -108,7 +87,7 @@ describe("engineering scenario navigation and visualization pipeline", () => {
       "href",
       "/engineer",
     );
-    expect(screen.getByRole("link", { name: /Open 2D \/ 3D network/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Open network/i })).toHaveAttribute(
       "href",
       "/engineer",
     );
@@ -179,49 +158,28 @@ describe("engineering scenario navigation and visualization pipeline", () => {
     const twoDLine = document.querySelector(`line[data-line-id="${SAMPLE_PREFIX}conn-fs"]`);
     expect(twoDLine).not.toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "3D" }));
-    await waitFor(() => expect(screen.getByTestId("mock-3d-scene")).toBeInTheDocument());
-    const threeDLine = screen.getByTestId(`3d-line-${SAMPLE_PREFIX}conn-fs`);
-    expect(threeDLine).toHaveAttribute("data-status", "overload");
-    expect(threeDLine).toHaveAttribute(
-      "data-flow-mw",
-      twoDLine?.getAttribute("data-flow-mw") ?? "",
-    );
-    expect(threeDLine).toHaveAttribute(
-      "data-direction",
-      twoDLine?.getAttribute("data-flow-direction") ?? "",
-    );
-    expect(threeDLine).toHaveAttribute(
-      "data-animation-sec",
-      twoDLine?.getAttribute("data-flow-animation-sec") ?? "",
-    );
-    expect(threeDLine).toHaveAttribute(
-      "data-loading-pct",
-      twoDLine?.getAttribute("data-loading-pct") ?? "",
-    );
-
     const select = document.querySelector(
       'select[aria-label="Active scenario"]',
     ) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "" } });
     await waitFor(() => {
-      expect(screen.getByTestId(`3d-line-${SAMPLE_PREFIX}conn-fs`)).not.toHaveAttribute(
-        "data-status",
-        "overload",
-      );
+      expect(
+        document.querySelector(`line[data-line-id="${SAMPLE_PREFIX}conn-fs"]`),
+      ).not.toHaveAttribute("data-status", "overload");
     });
     expect(
       Number(
-        screen.getByTestId(`3d-line-${SAMPLE_PREFIX}conn-fs`).getAttribute("data-loading-pct"),
+        document
+          .querySelector(`line[data-line-id="${SAMPLE_PREFIX}conn-fs"]`)
+          ?.getAttribute("data-loading-pct"),
       ),
     ).toBeLessThan(100);
 
     fireEvent.change(select, { target: { value: `${SAMPLE_PREFIX}scenario-heat` } });
     await waitFor(() => {
-      expect(screen.getByTestId(`3d-line-${SAMPLE_PREFIX}conn-fs`)).toHaveAttribute(
-        "data-status",
-        "overload",
-      );
+      expect(
+        document.querySelector(`line[data-line-id="${SAMPLE_PREFIX}conn-fs"]`),
+      ).toHaveAttribute("data-status", "overload");
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Go to scenario view" }));
@@ -392,17 +350,10 @@ describe("scenario reset control", () => {
         document.querySelector(`line[data-line-id="${SAMPLE_PREFIX}conn-fs"]`),
       ).toHaveAttribute("data-status", "overload");
     });
-    fireEvent.click(screen.getByRole("button", { name: "3D" }));
-    await screen.findByTestId("mock-3d-scene");
-    expect(screen.getByTestId(`3d-line-${SAMPLE_PREFIX}conn-fs`)).toHaveAttribute(
-      "data-status",
-      "overload",
-    );
-
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     await waitFor(() => {
       expect(screen.getByText(/connections · Baseline$/)).toBeInTheDocument();
-      const line = screen.getByTestId(`3d-line-${SAMPLE_PREFIX}conn-fs`);
+      const line = document.querySelector(`line[data-line-id="${SAMPLE_PREFIX}conn-fs"]`)!;
       expect(line).toHaveAttribute("data-status", "ok");
       expect(line).toHaveAttribute("data-flow-mw", baselineSouthFeeder.flowMw.toFixed(3));
       expect(line).toHaveAttribute(
@@ -413,7 +364,6 @@ describe("scenario reset control", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Go to network view" }));
     await screen.findByText(/connections · Baseline$/);
-    fireEvent.click(screen.getByRole("button", { name: "2D" }));
     await waitFor(() => {
       expect(
         document.querySelector(`line[data-line-id="${SAMPLE_PREFIX}conn-n-c"]`),

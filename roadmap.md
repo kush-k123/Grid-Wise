@@ -7,7 +7,6 @@
 
 # Grid workspace overhaul
 - [x] Simplify city setup, navigation and provider / scenario controls
-- [x] Improve map visibility, inspection and 2D / 3D view controls
 - [x] Verify real city selection, provider changes, scenarios, manual network and mobile layout
 
 - [x] Shared design system and homepage
@@ -26,7 +25,6 @@
 
 - [x] Search cities using live public location data
 - [x] Load mapped roads, building footprints and power infrastructure plus local weather
-- [x] Match 2D and 3D geometry to the selected mapped area; distinguish measured and estimated details
 - [x] Offer location-linked scenario context without invented simulation results
 - [x] Verify real-city search and both views
 - [x] Export a clean source folder and archive, excluding secrets, dependencies and generated output
@@ -39,7 +37,6 @@
 - [ ] Connect provider electricity data — waiting for the provider and an available data source
 
 # Provider-to-house presentation
-- [x] Use black-and-blue map colors and licensed 3D house models
 - [x] Draw blue illustrative feeder paths beneath homes from a selected provider connection
 - [x] Add source selection and animation controls; distinguish illustrative flow from measured provider data
 - [x] Verify both diagrams and reduced-motion behavior
@@ -61,7 +58,6 @@
 - [x] Verify provider changes, checks, statistics, and stale result handling in both diagrams
 
 # Active diagram scenarios
-- [x] Apply saved city scenarios to shared 2D/3D flow with explicit illustrative effects
 - [x] Add active scenario selection and diagram on the scenarios page
 - [x] Verify creation, activation, navigation, edits and baseline restoration
 

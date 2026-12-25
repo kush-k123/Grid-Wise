@@ -296,10 +296,18 @@ export function AppShell({
               <Brand />
               <div className="engineering-topbar-right">
                 <nav className="engineering-topbar-nav" aria-label="Workspace navigation">
-                  <Link to="/consumer" title="Switch to consumer energy">
+                  <Link
+                    to="/consumer"
+                    title="Switch to consumer energy"
+                    activeProps={{ "aria-current": "page", "data-status": "active" }}
+                  >
                     Consumer energy
                   </Link>
-                  <Link to="/" title="Back to home">
+                  <Link
+                    to="/"
+                    title="Back to home"
+                    activeProps={{ "aria-current": "page", "data-status": "active" }}
+                  >
                     Home
                   </Link>
                 </nav>

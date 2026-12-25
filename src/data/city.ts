@@ -144,24 +144,27 @@ export function parseOsm(elements: OsmElement[]): CityFeature[] {
 export const SCENARIO_THRESHOLDS = { heatC: 32, windKmh: 40, rainMm: 10 };
 export function locationScenarios(
   data: CityDataset,
-): { name: string; reason: string; type: string }[] {
+): { id: string; name: string; reason: string; type: string }[] {
   const list = [];
   const w = data.weather;
   if (w) {
     if (w.maxTemperature !== null && w.maxTemperature >= SCENARIO_THRESHOLDS.heatC)
       list.push({
+        id: "cooling-demand",
         name: "Cooling demand",
         type: "Heat wave",
         reason: `Forecast high ${w.maxTemperature.toFixed(1)}°C. Explore how local cooling demand could affect mapped assets.`,
       });
     if (w.maxWind !== null && w.maxWind >= SCENARIO_THRESHOLDS.windKmh)
       list.push({
+        id: "wind-exposure",
         name: "Wind exposure",
         type: "Transmission line outage",
         reason: `Forecast maximum wind ${w.maxWind.toFixed(1)} km/h. Review exposed overhead lines where mapped.`,
       });
     if (w.rainTotal !== null && w.rainTotal >= SCENARIO_THRESHOLDS.rainMm)
       list.push({
+        id: "wet-weather-contingency",
         name: "Wet-weather contingency",
         type: "Other",
         reason: `Forecast rainfall ${w.rainTotal.toFixed(1)} mm over three days. Review asset exposure; this is not a flood forecast.`,
@@ -173,12 +176,14 @@ export function locationScenarios(
     )
   )
     list.push({
+      id: "local-solar-integration",
       name: "Local solar integration",
       type: "Increased solar generation",
       reason: "Solar generation is mapped in this area. Explore a user-defined generation change.",
     });
   if (data.features.some((f) => f.tags["power"] === "substation"))
     list.push({
+      id: "substation-area-line-contingency",
       name: "Substation-area line contingency",
       type: "Transmission line outage",
       reason:

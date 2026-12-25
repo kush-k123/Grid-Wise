@@ -228,7 +228,7 @@ describe("calculated power-flow visualization", () => {
     expect(outage.visual.nodes["h"]?.status).toBe("unserved");
   });
 
-  it("keeps 2D and 3D inputs consistent through shared presentation metadata", () => {
+  it("keeps network inputs consistent through shared presentation metadata", () => {
     const grid = [
       asset("g", "Generation", { capacityMw: "20" }),
       asset("h", "Residential", { loadMw: "6" }),

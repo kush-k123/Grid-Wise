@@ -21,6 +21,7 @@ export function isEntryInCity(
   entry: WorkspaceEntry,
   cityId: string | number | null | undefined,
 ): boolean {
+  if (entry.kind === "scenario" && entry.fields["global"] === "true") return true;
   const contextCity = normalizeCityId(cityId);
   const entryCity = entryCityId(entry);
   return contextCity === null ? entryCity === null : entryCity === contextCity;

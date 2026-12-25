@@ -80,7 +80,10 @@ export function ScenarioSelector({ allowDelete = false }: { allowDelete?: boolea
               onClick={() => setActiveScenarioId(entry.id)}
             >
               {active?.id === entry.id ? <Check size={14} /> : <Gauge size={14} />}
-              <span className="min-w-0 break-words">{entry.name}</span>
+              <span className="min-w-0 break-words">
+                {entry.name}
+                {entry.fields["global"] === "true" ? " · Global" : ""}
+              </span>
             </Button>
             {allowDelete && (
               <Button
@@ -115,7 +118,11 @@ export function ScenarioSelector({ allowDelete = false }: { allowDelete?: boolea
           <AlertDialogHeader>
             <AlertDialogTitle>Delete scenario</AlertDialogTitle>
             <AlertDialogDescription>
-              Delete &quot;{deleteTarget?.name}&quot;? This cannot be undone.
+              Delete &quot;{deleteTarget?.name}&quot;?{" "}
+              {deleteTarget?.fields["global"] === "true"
+                ? "It will be removed from all cities. "
+                : ""}
+              This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

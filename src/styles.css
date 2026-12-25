@@ -1788,10 +1788,6 @@ body:has(.mobile-consumer-shell) {
   height: 100%;
   background: var(--primary);
 }
-.three-canvas {
-  position: absolute;
-  inset: 0;
-}
 @keyframes power-flow {
   to {
     stroke-dashoffset: -200;
@@ -3272,18 +3268,6 @@ body:has(.mobile-consumer-shell) {
   font-size: 12px;
   line-height: 1.5;
 }
-.grid-shell .app-sidebar {
-  padding: 26px 12px;
-}
-.grid-shell .side-links a {
-  font-size: 13px;
-  min-height: 46px;
-}
-.grid-shell .mode-label {
-  letter-spacing: 0;
-  font: 12px var(--font-sans);
-  text-transform: none;
-}
 .grid-shell .app-topbar {
   min-height: 68px;
   padding: 14px 28px;
@@ -3796,7 +3780,7 @@ body:has(.mobile-consumer-shell) {
 }
 @media (max-width: 1200px) {
   .grid-shell {
-    grid-template-columns: 178px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .grid-shell .city-electricity-workspace {
     grid-template-columns: minmax(0, 1fr) 300px;
@@ -3824,39 +3808,8 @@ body:has(.mobile-consumer-shell) {
 }
 @media (max-width: 700px) {
   .grid-shell {
-    display: block;
-  }
-  .grid-shell .app-sidebar {
-    padding: 14px 16px 0;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-    gap: 12px;
-  }
-  .grid-shell .app-sidebar .brand {
-    padding: 0;
-    font-size: 20px;
-  }
-  .grid-shell .app-sidebar .brand > span {
-    display: inline;
-  }
-  .grid-shell .side-links {
-    flex-direction: row;
-    overflow-x: auto;
-    gap: 4px;
-    padding-bottom: 10px;
-  }
-  .grid-shell .side-links a {
-    flex-shrink: 0;
-    padding: 10px;
-    font-size: 12px;
-    gap: 6px;
-  }
-  .grid-shell .side-links a span {
-    display: inline;
-  }
-  .grid-shell .sidebar-bottom,
-  .grid-shell .mode-label {
-    display: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
   .grid-shell .app-topbar {
     padding: 10px 16px;
@@ -6772,12 +6725,12 @@ body:has(.mobile-consumer-shell) {
 .grid-shell .engineering-map-dashboard .city-electricity-workspace .network-work {
   position: relative;
   top: auto;
-  height: clamp(390px, 39vw, 560px);
+  height: clamp(360px, 58vh, 760px);
   min-height: 0;
 }
 .grid-shell .engineering-map-dashboard .grid-control-panel {
   min-height: 0;
-  max-height: clamp(390px, 39vw, 560px);
+  max-height: clamp(360px, 58vh, 760px);
   padding: 12px;
   overflow-y: auto;
   border: 0;
@@ -6933,6 +6886,47 @@ body:has(.mobile-consumer-shell) {
     border-left: 0;
     border-top: 1px solid var(--border);
   }
+}
+
+/* Selected controls share a theme-colored inset outline. Inset shadows do not
+   change layout or get cut off by horizontally/vertically scrolling lists. */
+:is(.grid-shell, .grid-theme, .consumer-theme)
+  :is([aria-pressed="true"], [aria-current="page"], [data-state="active"], [data-status="active"]) {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+:is(.grid-shell, .grid-theme, .consumer-theme) :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Engineering has no left sidebar; keep its shell full width through every
+   breakpoint, including the generic app-shell 1100px and 800px rules. */
+.grid-shell {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.grid-shell .app-main,
+.grid-shell .engineering-dashboard,
+.grid-shell .engineering-map-dashboard,
+.grid-shell .city-electricity-workspace {
+  min-width: 0;
+}
+.grid-shell .engineering-dashboard,
+.grid-shell .engineering-dashboard * {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.grid-shell .engineering-topbar-nav,
+.grid-shell .engineering-topbar-right,
+.grid-shell .grid-city-search form,
+.grid-shell .grid-city-search > div:first-child {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.grid-shell .engineering-topbar-nav a,
+.grid-shell .grid-city-search button,
+.grid-shell .engineering-map-dashboard button {
+  white-space: normal;
 }
 @media (max-width: 640px) {
   .grid-shell .engineering-dashboard {
