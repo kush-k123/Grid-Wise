@@ -96,7 +96,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "Household energy insights and city-scale grid intelligence.",
       },
       { name: "author", content: "GridWise" },
-      { property: "og:title", content: "GridWise — Energy intelligence" },
       {
         property: "og:description",
         content: "Household energy insights and city-scale grid intelligence.",
