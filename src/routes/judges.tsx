@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, ExternalLink, Play, Wrench } from "lucide-react";
-import { SiteHeader, pageHead } from "@/components/gridwise/shared";
+import { LandingNav } from "@/components/gridwise/landing";
+import { pageHead } from "@/components/gridwise/shared";
 
 export const Route = createFileRoute("/judges")({
   head: () =>
@@ -13,8 +14,8 @@ export const Route = createFileRoute("/judges")({
 
 function JudgesPage() {
   return (
-    <main className="landing min-h-screen">
-      <SiteHeader showHomeEnergy={false} />
+    <main className="gw-landing min-h-screen">
+      <LandingNav base="/" />
       <article className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
         <div className="eyebrow">Project overview</div>
         <h1 className="mt-4 text-4xl font-semibold leading-tight sm:text-5xl">For Judges</h1>

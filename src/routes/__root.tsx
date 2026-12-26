@@ -91,7 +91,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black" },
       { name: "apple-mobile-web-app-title", content: "GridWise" },
-      { title: "GridWise — Energy intelligence" },
       {
         name: "description",
         content: "Household energy insights and city-scale grid intelligence.",
