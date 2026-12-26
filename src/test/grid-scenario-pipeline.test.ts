@@ -193,7 +193,9 @@ describe("scenario to solver to visualization pipeline", () => {
     const impact = summarizeScenarioImpact(model, missing);
     expect(model.applied.changed).toBe(false);
     expect(impact.validationIssue).toContain("not found");
-    expect(model.simulation.validationIssues.some((issue) => issue.code === "scenario-validation")).toBe(true);
+    expect(
+      model.simulation.validationIssues.some((issue) => issue.code === "scenario-validation"),
+    ).toBe(true);
     expect(model.simulation.totals.demandMwh).toBeCloseTo(170 * 3, 6);
     expect(model.baselineSimulation.totals.demandMwh).toBeCloseTo(170 * 3, 6);
     expect(model.simulation.totals.unservedMwh).toBeCloseTo(0, 6);

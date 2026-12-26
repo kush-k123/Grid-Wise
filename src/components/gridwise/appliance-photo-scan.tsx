@@ -213,7 +213,10 @@ export function AppliancePhotoScan({
             className="h-24 w-32 object-contain rounded-md"
           />
         ) : (
-          <UploadCloud size={30} className="text-[#A78BFA] hover:text-[#A78BFA] focus-visible:text-[#A78BFA]" />
+          <UploadCloud
+            size={30}
+            className="text-[#A78BFA] hover:text-[#A78BFA] focus-visible:text-[#A78BFA]"
+          />
         )}
         <div>
           <h2 className="max-w-full break-words text-sm">

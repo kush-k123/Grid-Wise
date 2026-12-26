@@ -18,9 +18,7 @@ export function SampleGridButton() {
     }
     const cityInput = activeCity ? { id: activeCity.id, name: activeCity.name } : undefined;
     for (const entry of createSampleGrid(cityInput)) dispatch({ type: "save", entry });
-    toast.success(
-      activeCity ? `Sample grid loaded for ${activeCity.name}` : "Sample grid loaded",
-    );
+    toast.success(activeCity ? `Sample grid loaded for ${activeCity.name}` : "Sample grid loaded");
   };
 
   return (

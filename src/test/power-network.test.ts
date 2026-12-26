@@ -90,7 +90,11 @@ describe("Mapped electricity provider context", () => {
   });
   it("keeps a bounded useful sample when a larger area has only one recognized home", () => {
     const buildings = [
-      { ...asset({ building: "house" }, "building"), id: "way/home", points: [{ lat: 30, lon: -97 }] },
+      {
+        ...asset({ building: "house" }, "building"),
+        id: "way/home",
+        points: [{ lat: 30, lon: -97 }],
+      },
       ...Array.from({ length: 30 }, (_, i) => ({
         ...asset({ building: "commercial" }, "building"),
         id: `way/other-${i}`,

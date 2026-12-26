@@ -1,11 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  getMyProfile,
-  updateMyDisplayName,
-  type AccountProfile,
-} from "@/lib/account.functions";
+import { getMyProfile, updateMyDisplayName, type AccountProfile } from "@/lib/account.functions";
 
 export type LocalProfile = { id: "local"; displayName: string };
 

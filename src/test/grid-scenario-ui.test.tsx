@@ -85,11 +85,11 @@ describe("scenario propagation across engineering panels", () => {
     window.localStorage.setItem(ENGINEER_STORAGE_KEY, JSON.stringify([]));
     renderPanels();
     expect(await screen.findByText("No valid branches to solve")).toBeInTheDocument();
-    expect(
-      screen.getByText(/No grid assets are loaded in this city context/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No grid assets are loaded in this city context/)).toBeInTheDocument();
     expect(screen.getByText("Line loading")).toBeInTheDocument();
-    expect(screen.getByText(/No valid lines are available to show loading or flow/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No valid lines are available to show loading or flow/),
+    ).toBeInTheDocument();
 
     window.localStorage.setItem(
       ENGINEER_STORAGE_KEY,

@@ -149,7 +149,9 @@ describe("city context storage", () => {
     expect(parseCityContext(null)).toBeNull();
     expect(parseCityContext("{")).toBeNull();
     expect(parseCityContext(JSON.stringify({ ...context, radius: 10 }))).toBeNull();
-    expect(parseCityContext(JSON.stringify({ ...context, city: { ...context.city, id: "x" } }))).toBeNull();
+    expect(
+      parseCityContext(JSON.stringify({ ...context, city: { ...context.city, id: "x" } })),
+    ).toBeNull();
     expect(parseCityContext(JSON.stringify(context))).toEqual(context);
   });
 });

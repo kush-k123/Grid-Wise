@@ -4,7 +4,11 @@ import { Check, LogIn, LogOut, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { safeConsumerDestination } from "@/lib/auth-destination";
-import { DEFAULT_COST_PER_KWH, electricityRateDetails, parseElectricityRate } from "@/data/savings-suggestions";
+import {
+  DEFAULT_COST_PER_KWH,
+  electricityRateDetails,
+  parseElectricityRate,
+} from "@/data/savings-suggestions";
 import { useAuth } from "./auth-store";
 import { useWorkspace } from "./workspace-store";
 
@@ -35,9 +39,7 @@ export function AccountPanel() {
   }, [manualElectricityRate, currentRate.rate]);
 
   const redirectTarget =
-    typeof window !== "undefined"
-      ? safeConsumerDestination(window.location.pathname)
-      : "/consumer";
+    typeof window !== "undefined" ? safeConsumerDestination(window.location.pathname) : "/consumer";
 
   useEffect(() => {
     setDisplayName(profile?.displayName ?? "");
@@ -121,9 +123,7 @@ export function AccountPanel() {
           : `Imported ${count} guest appliance${count === 1 ? "" : "s"}`,
       );
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not import guest appliances",
-      );
+      toast.error(error instanceof Error ? error.message : "Could not import guest appliances");
     }
   }
 
@@ -139,7 +139,9 @@ export function AccountPanel() {
         {user && (
           <div className="analysis-metric">
             <span>Email</span>
-            <strong className="max-w-[65%] break-all text-right">{user.email ?? "Signed in"}</strong>
+            <strong className="max-w-[65%] break-all text-right">
+              {user.email ?? "Signed in"}
+            </strong>
           </div>
         )}
       </div>

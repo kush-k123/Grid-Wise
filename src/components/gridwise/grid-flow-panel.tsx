@@ -186,11 +186,7 @@ export function GridFlowPanel({ showScenarioReset = true }: { showScenarioReset?
         </p>
       )}
       {impact.validationIssue && (
-        <p
-          className="mt-2 text-xs text-destructive"
-          role="alert"
-          data-scenario-validation
-        >
+        <p className="mt-2 text-xs text-destructive" role="alert" data-scenario-validation>
           Scenario scope validation: {impact.validationIssue}
         </p>
       )}
@@ -309,46 +305,46 @@ export function GridFlowPanel({ showScenarioReset = true }: { showScenarioReset?
           No valid lines are available to show loading or flow. See the network diagnostics above.
         </p>
       ) : (
-      <ul className="mt-2 space-y-3">
-        {shown.map((b) => {
-          const zeroFlow = Math.abs(b.flowMw) <= NUMERICAL_TOLERANCE_MW;
-          const forward = b.flowMw > 0;
-          return (
-            <li
-              key={b.id}
-              data-line-id={b.id}
-              data-flow-mw={b.flowMw.toFixed(3)}
-              data-status={b.status}
-              data-loading-pct={b.loadingPct === null ? "" : b.loadingPct.toFixed(1)}
-            >
-              <div className="flex items-baseline justify-between gap-3 text-xs">
-                <span>
-                  {b.name}{" "}
-                  <span className="text-muted-foreground">
-                    {zeroFlow
-                      ? "(no calculated flow)"
-                      : `(${forward ? b.fromName : b.toName} → ${forward ? b.toName : b.fromName})`}
-                  </span>
-                </span>
-                <span className="shrink-0">
-                  {fmt(Math.abs(b.flowMw))} MW
-                  {b.ratingMw !== null && ` of ${fmt(b.ratingMw)}`} · {STATUS_LABEL[b.status]}
-                </span>
-              </div>
-              <div
-                className="mt-1 h-2 w-full rounded bg-muted"
-                role="img"
-                aria-label={`${b.name} is ${STATUS_LABEL[b.status]}${b.loadingPct === null ? "" : ` at ${Math.round(b.loadingPct)} percent`}`}
+        <ul className="mt-2 space-y-3">
+          {shown.map((b) => {
+            const zeroFlow = Math.abs(b.flowMw) <= NUMERICAL_TOLERANCE_MW;
+            const forward = b.flowMw > 0;
+            return (
+              <li
+                key={b.id}
+                data-line-id={b.id}
+                data-flow-mw={b.flowMw.toFixed(3)}
+                data-status={b.status}
+                data-loading-pct={b.loadingPct === null ? "" : b.loadingPct.toFixed(1)}
               >
+                <div className="flex items-baseline justify-between gap-3 text-xs">
+                  <span>
+                    {b.name}{" "}
+                    <span className="text-muted-foreground">
+                      {zeroFlow
+                        ? "(no calculated flow)"
+                        : `(${forward ? b.fromName : b.toName} → ${forward ? b.toName : b.fromName})`}
+                    </span>
+                  </span>
+                  <span className="shrink-0">
+                    {fmt(Math.abs(b.flowMw))} MW
+                    {b.ratingMw !== null && ` of ${fmt(b.ratingMw)}`} · {STATUS_LABEL[b.status]}
+                  </span>
+                </div>
                 <div
-                  className={`h-2 rounded ${BAR[b.status]}`}
-                  style={{ width: `${Math.min(100, b.loadingPct ?? 0)}%` }}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                  className="mt-1 h-2 w-full rounded bg-muted"
+                  role="img"
+                  aria-label={`${b.name} is ${STATUS_LABEL[b.status]}${b.loadingPct === null ? "" : ` at ${Math.round(b.loadingPct)} percent`}`}
+                >
+                  <div
+                    className={`h-2 rounded ${BAR[b.status]}`}
+                    style={{ width: `${Math.min(100, b.loadingPct ?? 0)}%` }}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {rows.length > 8 && (
         <button

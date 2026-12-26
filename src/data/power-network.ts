@@ -89,14 +89,21 @@ export function illustrativeFlow(
       .sort((a, b) => a.distance - b.distance)
       .slice(0, MAX_DESTINATIONS)
       .map((item) => item.feature);
-  const allBuildings = uniqueByOsmId(data.features.filter((feature) => feature.kind === "building"));
+  const allBuildings = uniqueByOsmId(
+    data.features.filter((feature) => feature.kind === "building"),
+  );
   const homes = nearestToSource(allBuildings.filter(isHome));
   // Missing residential tags must not erase the illustration. Unknown-use
   // footprints remain buildings, never claimed to be verified homes.
   const selectedHomes = homes.slice(0, MAX_DESTINATIONS);
   const homeIds = new Set(selectedHomes.map((feature) => feature.id));
-  const otherBuildings = nearestToSource(allBuildings.filter((feature) => !homeIds.has(feature.id)));
-  const destinations = [...selectedHomes, ...otherBuildings.slice(0, MAX_DESTINATIONS - selectedHomes.length)];
+  const otherBuildings = nearestToSource(
+    allBuildings.filter((feature) => !homeIds.has(feature.id)),
+  );
+  const destinations = [
+    ...selectedHomes,
+    ...otherBuildings.slice(0, MAX_DESTINATIONS - selectedHomes.length),
+  ];
   return {
     source,
     sourceFeature,

@@ -14,9 +14,17 @@ function Page() {
   useEffect(() => {
     if (appMode === null) return;
     let replay = false;
-    try { replay = new URLSearchParams(window.location.search).get("onboarding") === "1"; } catch { /* Ignore malformed browser state. */ }
+    try {
+      replay = new URLSearchParams(window.location.search).get("onboarding") === "1";
+    } catch {
+      /* Ignore malformed browser state. */
+    }
     let completed = false;
-    try { completed = window.localStorage.getItem(ONBOARDING_COMPLETION_KEY) === "yes"; } catch { /* Storage may be unavailable. */ }
+    try {
+      completed = window.localStorage.getItem(ONBOARDING_COMPLETION_KEY) === "yes";
+    } catch {
+      /* Storage may be unavailable. */
+    }
     setShowOnboarding((appMode || replay) && (replay || !completed));
   }, [appMode]);
   if (showOnboarding === null) return <div className="consumer-mode-loading" aria-busy="true" />;

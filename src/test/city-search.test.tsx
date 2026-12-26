@@ -9,7 +9,10 @@ const { searchCitiesMock, loadCityMock } = vi.hoisted(() => ({
   loadCityMock: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@tanstack/react-start", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
+  useServerFn: (fn: unknown) => fn,
+}));
 vi.mock("@/lib/city.functions", () => ({
   searchCities: (...args: unknown[]) => searchCitiesMock(...args),
   loadCity: (...args: unknown[]) => loadCityMock(...args),

@@ -79,21 +79,23 @@ function JudgesPage() {
                 Lovable is where GridWise’s foundation was built and where it was originally hosted.
                 The project now runs on Vercel and is connected to GitHub for automatic deployments,
                 supporting continued custom development and flexible releases. ChatGPT/Gemini/Claude
-                AI are used as as fundamental part of the development process.
+                AI are used as fundamental part of the development process.
               </p>
             </section>
             <section className="rounded-lg border border-[var(--hero-line)] p-5">
               <h3 className="font-semibold">Application</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
-                GridWise is built with React 19 and TypeScript on TanStack Start and TanStack Router. Vite handles the build, Tailwind CSS handles styling, and Framer Motion powers interface animations
+                GridWise is built with React 19 and TypeScript on TanStack Start and TanStack
+                Router. Vite handles the build, Tailwind CSS handles styling, and Framer Motion
+                powers interface animations
               </p>
             </section>
             <section className="rounded-lg border border-[var(--hero-line)] p-5">
               <h3 className="font-semibold">AI features</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
-                Appliance photo recognition and savings suggestions are powered by Gemini 3.5 flash lite
-                and Gemma 4 via Cloudflare Workers, respectively. ChatGPT, Gemini, and Claude are
-                used for development support and code generation. AI suggestions are checked for
+                Appliance photo recognition and savings suggestions are powered by Gemini 3.5 flash
+                lite and Gemma 4 via Cloudflare Workers, respectively. ChatGPT, Gemini, and Claude
+                are used for development support and code generation. AI suggestions are checked for
                 structure, safety, and relevance.
               </p>
             </section>
@@ -107,11 +109,7 @@ function JudgesPage() {
             <section className="rounded-lg border border-[var(--hero-line)] p-5 sm:col-span-2">
               <h3 className="font-semibold">Methods and limits</h3>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
-                When rated power and a usage pattern are available, monthly energy is estimated from
-                watts, hours per use, and uses per month; it is not a meter reading. AI suggestions
-                are checked for structure, safety, and relevance. Grid checks validate data and
-                geometry, while engineering network paths are illustrative and do not represent live
-                electrical flow or calculated simulation results.
+                Grid checks validate data and geometry. In the engineering workspace, your own network uses a simplified, lossless DC power-flow approximation to estimate line flow and loading. City map paths and animations are illustrative only. Neither shows live or measured electrical conditions.
               </p>
               <p className="mt-2 text-sm leading-6 text-[var(--hero-muted)]">
                 Map coverage may be incomplete; mapped geometry and estimated building details do

@@ -495,9 +495,7 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
           initial="enter"
           animate="center"
           exit="exit"
-          transition={
-            reduce ? { duration: 0 } : { duration: 0.4, ease: CONSUMER_EASE }
-          }
+          transition={reduce ? { duration: 0 } : { duration: 0.4, ease: CONSUMER_EASE }}
         >
           {step === 0 && (
             <div className="onboard-welcome">
@@ -740,52 +738,52 @@ function MobileOnboarding({ onDone }: { onDone: () => void }) {
             exit={reduce ? { opacity: 1 } : { opacity: 0 }}
             transition={reduce ? { duration: 0 } : { duration: 0.4, ease: CONSUMER_EASE }}
           >
-        {step === 0 ? (
-          <motion.button whileTap={tap ?? { scale: 1 }} onClick={() => changeStep(1)}>
-            Find my culprit
-          </motion.button>
-        ) : step === 1 ? (
-          <motion.button
-            whileTap={tap ?? { scale: 1 }}
-            disabled={!category}
-            onClick={() => {
-              if (category === "Something else") openEntry(false);
-              else changeStep(2);
-            }}
-          >
-            Continue
-          </motion.button>
-        ) : step === 2 ? (
-          <>
-            <motion.button whileTap={tap ?? { scale: 1 }} onClick={() => openEntry(true)}>
-              Scan the label
-            </motion.button>
-            <button className="text-button" onClick={() => openEntry(false)}>
-              Enter watts manually
-            </button>
-          </>
-        ) : step === 3 ? (
-          <motion.button whileTap={tap ?? { scale: 1 }} onClick={() => setUsageOpen(true)}>
-            Add usage
-          </motion.button>
-        ) : suggestion ? (
-          <>
-            <motion.button
-              whileTap={tap ?? { scale: 1 }}
-              disabled={savingGoal}
-              onClick={() => void makeGoal()}
-            >
-              {savingGoal ? "Saving…" : "Make it my goal"}
-            </motion.button>
-            <button className="text-button" onClick={finish}>
-              Finish without a goal
-            </button>
-          </>
-        ) : (
-          <motion.button whileTap={tap ?? { scale: 1 }} onClick={finish}>
-            Finish setup
-          </motion.button>
-        )}
+            {step === 0 ? (
+              <motion.button whileTap={tap ?? { scale: 1 }} onClick={() => changeStep(1)}>
+                Find my culprit
+              </motion.button>
+            ) : step === 1 ? (
+              <motion.button
+                whileTap={tap ?? { scale: 1 }}
+                disabled={!category}
+                onClick={() => {
+                  if (category === "Something else") openEntry(false);
+                  else changeStep(2);
+                }}
+              >
+                Continue
+              </motion.button>
+            ) : step === 2 ? (
+              <>
+                <motion.button whileTap={tap ?? { scale: 1 }} onClick={() => openEntry(true)}>
+                  Scan the label
+                </motion.button>
+                <button className="text-button" onClick={() => openEntry(false)}>
+                  Enter watts manually
+                </button>
+              </>
+            ) : step === 3 ? (
+              <motion.button whileTap={tap ?? { scale: 1 }} onClick={() => setUsageOpen(true)}>
+                Add usage
+              </motion.button>
+            ) : suggestion ? (
+              <>
+                <motion.button
+                  whileTap={tap ?? { scale: 1 }}
+                  disabled={savingGoal}
+                  onClick={() => void makeGoal()}
+                >
+                  {savingGoal ? "Saving…" : "Make it my goal"}
+                </motion.button>
+                <button className="text-button" onClick={finish}>
+                  Finish without a goal
+                </button>
+              </>
+            ) : (
+              <motion.button whileTap={tap ?? { scale: 1 }} onClick={finish}>
+                Finish setup
+              </motion.button>
+            )}
           </motion.div>
         </AnimatePresence>
       </footer>

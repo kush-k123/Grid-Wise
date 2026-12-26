@@ -215,10 +215,7 @@ describe("applyScenario", () => {
     expect(allGenerators.scopeKind).toBe("all");
     expect(capacity(allGenerators.entries, "big")).toBe("0");
     expect(capacity(allGenerators.entries, "small")).toBe("0");
-    const byToken = applyScenario(
-      grid,
-      scenario("Generator outage", { scope: "asset:small" }),
-    );
+    const byToken = applyScenario(grid, scenario("Generator outage", { scope: "asset:small" }));
     expect(byToken.scopeKind).toBe("target");
     expect(byToken.targetIds).toEqual(["small"]);
     expect(capacity(byToken.entries, "small")).toBe("0");
@@ -242,17 +239,11 @@ describe("applyScenario", () => {
   });
 
   it("does not use substring matching or silent fallback for targeted outages", () => {
-    const substring = applyScenario(
-      grid,
-      scenario("Generator outage", { scope: "sma" }),
-    );
+    const substring = applyScenario(grid, scenario("Generator outage", { scope: "sma" }));
     expect(substring.changed).toBe(false);
     expect(substring.entries).toBe(grid);
     expect(substring.validationIssue).toContain("exactly matches");
-    const missing = applyScenario(
-      grid,
-      scenario("Generator outage", { scope: "asset:missing" }),
-    );
+    const missing = applyScenario(grid, scenario("Generator outage", { scope: "asset:missing" }));
     expect(missing.changed).toBe(false);
     expect(missing.scopeKind).toBe("unresolved");
     expect(missing.validationIssue).toContain("not found");
@@ -319,10 +310,7 @@ describe("applyScenario", () => {
     expect(batt1?.fields["energyCapacityMwh"]).toBe("15");
     expect(batt2?.fields["capacityMw"]).toBe("8");
     expect(batt2?.fields["energyCapacityMwh"]).toBe("16");
-    const outage = applyScenario(
-      assets,
-      scenario("Battery outage", { scope: "asset:batt-2" }),
-    );
+    const outage = applyScenario(assets, scenario("Battery outage", { scope: "asset:batt-2" }));
     expect(outage.entries.find((e) => e.id === "batt-1")?.fields["capacityMw"]).toBe("5");
     expect(outage.entries.find((e) => e.id === "batt-2")?.fields["capacityMw"]).toBe("0");
     const missingBattery = applyScenario(

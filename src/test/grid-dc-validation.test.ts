@@ -45,8 +45,12 @@ describe("independent DC and energy reference calculations", () => {
     // (6 - 2) MWh usable at 75% efficiency delivers 3 MWh in total.
     const grid = [
       asset("b", "Battery", {
-        capacityMw: "2", energyCapacityMwh: "10", socPct: "60", minSocPct: "20",
-        dischargeEfficiencyPct: "75", chargeEfficiencyPct: "80",
+        capacityMw: "2",
+        energyCapacityMwh: "10",
+        socPct: "60",
+        minSocPct: "20",
+        dischargeEfficiencyPct: "75",
+        chargeEfficiencyPct: "80",
       }),
       asset("d", "Commercial", { loadMw: "4" }),
       line("feed", "b", "d", 1),
@@ -68,12 +72,18 @@ describe("independent DC and energy reference calculations", () => {
 
   it("retains the remaining battery capacity and energy during a partial outage", () => {
     const battery = asset("b", "Battery", {
-      capacityMw: "8", energyCapacityMwh: "16", maxChargeMw: "4", maxDischargeMw: "6",
+      capacityMw: "8",
+      energyCapacityMwh: "16",
+      maxChargeMw: "4",
+      maxDischargeMw: "6",
       socPct: "50",
     });
     const applied = applyScenario([battery], scenario("Battery outage", "25"));
     expect(applied.entries[0]?.fields).toMatchObject({
-      capacityMw: "6", energyCapacityMwh: "12", maxChargeMw: "3", maxDischargeMw: "4.5",
+      capacityMw: "6",
+      energyCapacityMwh: "12",
+      maxChargeMw: "3",
+      maxDischargeMw: "4.5",
       socPct: "50",
     });
     expect(battery.fields["energyCapacityMwh"]).toBe("16");

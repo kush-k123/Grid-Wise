@@ -39,7 +39,10 @@ describe("city weather scenario display", () => {
   it("updates immediately for scenario switches and edits, and restores baseline when cleared", () => {
     const heat = scenario("Heat wave", "20");
     expect(cityWeatherScenario(baseline, heat).temperature).toBe(22);
-    expect(cityWeatherScenario(baseline, { ...heat, fields: { ...heat.fields, intensity: "80" } }).temperature).toBe(28);
+    expect(
+      cityWeatherScenario(baseline, { ...heat, fields: { ...heat.fields, intensity: "80" } })
+        .temperature,
+    ).toBe(28);
     expect(cityWeatherScenario(baseline, scenario("Cool wave", "50")).temperature).toBe(15);
     expect(cityWeatherScenario(baseline, undefined)).toMatchObject({
       temperature: 20,

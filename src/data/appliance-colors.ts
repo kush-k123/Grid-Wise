@@ -63,7 +63,6 @@ export function allocateApplianceColors(
   return Object.fromEntries(Object.entries(assignments).filter(([id]) => active.has(id)));
 }
 
-
 export function resolveApplianceColors(
   appliances: readonly ApplianceColorEntry[],
   previous: ApplianceColorMap = {},

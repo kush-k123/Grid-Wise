@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { LoaderCircle, MapPin, Search } from "lucide-react";
+import { LoaderCircle, MapPin, Search, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -78,7 +78,7 @@ export function CitySearch() {
             : "Find a city"}
         </h2>
       </div>
-      {(
+      {
         <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
           <input
             aria-label="Search city"
@@ -104,7 +104,7 @@ export function CitySearch() {
             {busy === "search" ? <LoaderCircle className="animate-spin" /> : <Search />}Search
           </Button>
         </form>
-      )}
+      }
       {city && !dataset && (
         <p className="text-xs text-muted-foreground mt-3" role="status">
           Saved city context restored. Reload mapped data to view the map again.
@@ -122,9 +122,16 @@ export function CitySearch() {
         </p>
       )}
       {searched && !results.length && (
-        <p className="text-xs text-muted-foreground mt-4">
-          No cities found. Try a different spelling.
-        </p>
+        <div
+          role="status"
+          className="mt-4 flex items-start gap-3 rounded-md border-2 border-warning bg-warning/10 p-4 text-warning"
+        >
+          <SearchX aria-hidden="true" size={20} className="shrink-0" />
+          <div>
+            <p className="text-sm font-semibold">No cities found</p>
+            <p className="mt-1 text-xs">Check the spelling or try a nearby city.</p>
+          </div>
+        </div>
       )}
       {results.length > 0 && (
         <div className="grid gap-2 mt-4 sm:grid-cols-2">

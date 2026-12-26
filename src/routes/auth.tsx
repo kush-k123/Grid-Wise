@@ -13,7 +13,8 @@ export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
   }),
-  head: () => pageHead("Sign in", "Sign in or create a GridWise account to sync appliances across devices."),
+  head: () =>
+    pageHead("Sign in", "Sign in or create a GridWise account to sync appliances across devices."),
   component: AuthPage,
 });
 
@@ -253,7 +254,11 @@ function AuthPage() {
               </label>
             )}
 
-            <Button type="submit" className="w-full" disabled={submitting || googlePending || loading}>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={submitting || googlePending || loading}
+            >
               {mode === "signin" ? <LogIn /> : <UserPlus />}
               {submitting
                 ? mode === "signin"

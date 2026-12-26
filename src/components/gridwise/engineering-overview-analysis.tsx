@@ -9,7 +9,10 @@ export function EngineeringOverviewAnalysis() {
   const { assets, connections } = useGridScenario();
 
   return (
-    <section className="engineering-overview-extras" aria-label="City weather and workspace records">
+    <section
+      className="engineering-overview-extras"
+      aria-label="City weather and workspace records"
+    >
       {dataset && <CityScenarios showMap={false} />}
       <details className="engineering-disclosure">
         <summary>
