@@ -141,7 +141,6 @@ export function Landing() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.6, ease: EASE }}
           >
-            <p className="gw-eyebrow">Energy intelligence</p>
             <h1 id="gw-hero-title">
               Energy, understood <span className="gw-hero-line">from every angle.</span>
             </h1>
