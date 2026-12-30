@@ -56,8 +56,6 @@ Open http://localhost:8080.
 
 City search, maps and weather need no API key. Never put private keys in `VITE_` variables.
 
-Google sign-in uses Lovable Cloud auth, so you need your own replacement to run it outside Lovable.
-
 ## Data storage
 
 - Signed-in users' profiles and appliances are saved to their account.
