@@ -70,7 +70,3 @@ bun run test
 bunx tsc --noEmit
 bun run lint
 ```
-
-## Contributing
-
-This project is connected to [Lovable](https://lovable.dev). Do not rewrite pushed git history, and read [AGENTS.md](AGENTS.md) before changing the database or generated files.
