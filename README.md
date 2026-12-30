@@ -68,11 +68,6 @@ City search, maps and weather need no API key. Fill in `.env` for the other feat
 | Label scanning | `GEMINI_API_KEY` |
 | Goal suggestions | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
 
-<<<<<<< HEAD
-Google sign-in relies on Lovable Cloud auth, so it needs a replacement outside Lovable.
-=======
-City search, maps and weather need no API key. Never put private keys in `VITE_` variables.
-
 ## Data storage
 
 - Signed-in users' profiles and appliances are saved to their account.
