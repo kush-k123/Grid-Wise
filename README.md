@@ -1,76 +1,71 @@
 # GridWise
 
-GridWise is an energy app with two sides: one for households and one for grid engineering.
+**Households cut their power bills. Planners see how their city's grid might hold up.**
 
-## Features
+GridWise connects two views of the same problem: the electricity you use at home, and the network that has to deliver it.
 
-**Household**
+[Watch the demo](https://www.youtube.com/watch?v=Mx-znC5N5pc)
 
-- Keep an appliance inventory, with presets, photo scanning and ENERGY STAR catalog lookups.
-- Track usage with timers or manual entries and see estimated energy use.
-- Get savings estimates and set goals, with optional AI goal suggestions.
-- Sign in to sync your profile and appliances, or continue as a guest.
+## What you can do
 
-**Engineering**
+### At home
 
-- Search for a city and view its mapped streets, buildings and power infrastructure in 2D.
-- Add assets and connections, then run power balance, line loading and N-1 checks.
-- Create scenarios such as heat waves, outages, solar growth and battery deployment.
-- Save reports.
+- **Build an appliance inventory** from presets, or photograph an appliance label and review what the AI reads. Readable model numbers are matched against ENERGY STAR catalogs.
+- **Track usage** with timers or manual entries.
+- **Find savings** with estimated kWh and dollar impact, then turn them into goals.
 
-## Limitations
+### On the grid
+
+- **Explore a real city** in a 2D map of streets, buildings and publicly mapped power infrastructure.
+- **Model a network** by adding generation, solar, batteries, loads and lines.
+- **Stress it** with heat waves, outages, EV growth, solar growth and battery deployment.
+- **Find weak points** with power balance, line loading and N-1 (single failure) checks.
+
+## How it works
+
+**The math is deterministic. AI handles reading and wording.**
+
+| Task | Approach |
+| --- | --- |
+| Savings estimates | Calculated from your appliance data and electricity rate |
+| Goal suggestions | Gemma 4 on Cloudflare Workers AI chooses and phrases a goal. The server attaches its own savings figures and checks the text for unsupported claims |
+| Label scanning | Google Gemini extracts printed values into a fixed schema, and you confirm them |
+| Grid analysis | A local, lossless DC power-flow solver with battery state-of-charge tracking. No AI involved |
+
+The solver is tested against hand-worked reference cases. See the [engineering model](docs/electrical-engineering.md) and [solver validation](docs/dc-solver-validation.md).
+
+## What it is not
 
 GridWise is a planning aid, not a utility-grade tool.
 
-- Power flow uses a simplified, lossless DC approximation on the data you enter. See [the engineering model](docs/electrical-engineering.md).
-- Paths and animations on the city map are illustrative. They are not calculated or live power flow.
-- Public map data can be incomplete, and it does not show which provider serves an address.
-- Energy and savings figures are estimates, not measurements.
+- Power flow ignores voltage, reactive power and losses.
+- Paths and animations on the city map are illustrative, not live or calculated flow.
+- Public map data can be incomplete and does not show who serves an address.
+- Energy and savings figures are estimates, not meter readings.
 
-## Tech stack
+## Built with
 
-TanStack Start, React 19, TypeScript, Tailwind CSS 4, Supabase and Vitest.
+TypeScript, React 19, TanStack Start, Tailwind CSS 4, Supabase and Vitest. City data comes from OpenStreetMap and Open-Meteo.
 
-## Run locally
+The project started on [Lovable](https://lovable.dev), and ChatGPT, Gemini and Claude were used during development.
 
-You need Node 20.19+ or 22.12+. Bun is optional.
+## Run it locally
+
+Requires Node 20.19+ or 22.12+.
 
 ```sh
-bun install            # or: npm install
-cp .env.example .env   # then fill in the values
-bun run dev            # or: npm run dev
+npm install
+cp .env.example .env
+npm run dev          # http://localhost:8080
+npm test
 ```
 
-Open http://localhost:8080.
+City search, maps and weather need no API key. Fill in `.env` for the other features:
 
-## Environment variables
-
-| Variables | Used for |
+| Feature | Variables |
 | --- | --- |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID` | Accounts and appliance sync (browser) |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID` | Accounts and appliance sync (server) |
-| `GEMINI_API_KEY` | Appliance photo scan |
-| `GEMINI_MODEL`, `GEMINI_SCAN_ATTEMPT_TIMEOUT_MS`, `GEMINI_SCAN_DEADLINE_MS` | Optional scan settings |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | AI goal suggestions |
-| `CLOUDFLARE_TEXT_MODEL` | Optional model override |
+| Accounts and sync | `SUPABASE_*` and `VITE_SUPABASE_*` |
+| Label scanning | `GEMINI_API_KEY` |
+| Goal suggestions | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
 
-City search, maps and weather need no API key. Never put private keys in `VITE_` variables.
-
-Google sign-in uses Lovable Cloud auth, so you need your own replacement to run it outside Lovable.
-
-## Data storage
-
-- Signed-in users' profiles and appliances are saved to their account.
-- Guest appliances, goals and engineering entries are saved in the browser.
-
-## Checks
-
-```sh
-bun run test
-bunx tsc --noEmit
-bun run lint
-```
-
-## Contributing
-
-This project is connected to [Lovable](https://lovable.dev). Do not rewrite pushed git history, and read [AGENTS.md](AGENTS.md) before changing the database or generated files.
+Google sign-in relies on Lovable Cloud auth, so it needs a replacement outside Lovable.
